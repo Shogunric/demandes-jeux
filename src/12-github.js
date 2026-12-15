@@ -49,43 +49,58 @@ async function fichiersPR(base,attendus){
   if(L.length!==attendus)return{complet:false,L,erreur:'liste incomplète : '+L.length+' fichiers reçus sur '+attendus+(attendus>3000?' (GitHub ne liste pas plus de 3000 fichiers)':'')};
   return{complet:true,L,erreur:''};
 }
-/* contrôle réel d'une pull request : fichiers modifiés dans le périmètre, compte de l'agent, branche, commit */
+/* contrôle réel d'une pull request. La PR appartient à la mission de production : ses attentes (agent, dossiers, compte GitHub,
+   branche, commit livré) servent aussi quand on vérifie depuis l'audit. Le résultat est enregistré sur la production
+   (sa preuve) et, si l'on vérifie depuis un audit, aussi sur l'audit, avec le contrôle du commit audité. */
 async function verifierPR(m){
   const x=/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/.exec(m.pr);
   if(!x){toast('Le lien de la pull request n’est pas reconnu (https://github.com/propriétaire/dépôt/pull/numéro).');return null}
   if(!CFG||CFG.local){toast('Reliez d’abord GitHub dans Réglages.');return null}
   if(!TOKEN_JEUX){toast(MSG_CLE_JEUX);return null}
   toast('Vérification de la pull request…');
-  const a=DB.agents.get(m.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
+  const t=vivant('taches',m.tache)||DB.taches.get(m.tache),pc=t?prodCourante(t):null;
+  const p=m.type==='production'?m:(pc&&S(pc.pr)===S(m.pr)?pc:null),ref=p||m;
+  const a=DB.agents.get(ref.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
   const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
   const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[];
   try{
-    const p=await apiJeu(base);
-    if(p.status!==200){statut='incomplet';pb.push(p.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':p.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+p.status)}
+    const r=await apiJeu(base);
+    if(r.status!==200){statut='incomplet';pb.push(r.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':r.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+r.status)}
     else{
-      tete=S(p.j.head&&p.j.head.ref);baseRef=S(p.j.base&&p.j.base.ref);auteur=S(p.j.user&&p.j.user.login);commit=S(p.j.head&&p.j.head.sha);attendus=N(p.j.changed_files,NaN);
+      tete=S(r.j.head&&r.j.head.ref);baseRef=S(r.j.base&&r.j.base.ref);auteur=S(r.j.user&&r.j.user.login);commit=S(r.j.head&&r.j.head.sha);attendus=N(r.j.changed_files,NaN);
       const f=await fichiersPR(base,attendus);fichiers=f.L;
       if(!f.complet){statut='incomplet';pb.push('liste des fichiers non récupérée en entier : '+f.erreur+'. Validation refusée.')}
+      if(!commit){statut='incomplet';pb.push('GitHub n’a pas donné le commit de la pull request. Validation refusée.')}
       const noms=fichiers.flatMap(o=>[S(o.filename),S(o.previous_filename)]).filter(Boolean);
       hors=dos.length?[...new Set(noms.filter(n=>!dansDossiers(n,dos)))]:[];
       if(hors.length)pb.push(pl(hors.length,'fichier hors des dossiers autorisés','fichiers hors des dossiers autorisés'));
       if(fichiers.length&&a&&!acts.includes('ecrire'))pb.push(a.nom+' n’a pas le droit de modifier le code');
       if(a&&!acts.includes('pr'))pb.push(a.nom+' n’a pas le droit d’ouvrir des pull requests');
       if(a&&a.compteGithub&&auteur.toLowerCase()!==a.compteGithub.toLowerCase())pb.push('auteur @'+auteur+' au lieu de @'+a.compteGithub);
-      if(m.branche&&tete!==m.branche)pb.push('branche « '+tete+' » au lieu de « '+m.branche+' »');
+      if(ref.branche&&tete!==ref.branche)pb.push('branche « '+tete+' » au lieu de « '+ref.branche+' »');
       if(j&&j.depot&&(x[1]+'/'+x[2]).toLowerCase()!==j.depot.toLowerCase())pb.push('dépôt '+x[1]+'/'+x[2]+' au lieu de '+j.depot);
-      if(p.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
-      if(statut==='ok'&&pb.length)statut='probleme';
+      if(r.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
     }
   }catch(e){statut='incomplet';pb.push((MSG[e&&e.code]||MSG.http)+' Validation refusée.')}
-  const L=lot();L.garder('missions',m);const t=vivant('taches',m.tache);if(t)L.garder('taches',t);
-  m.preuves.verif=X(m.preuves.verif,{date:Date.now(),ok:statut==='ok',statut,commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:pb});
-  let change=false;if(m.type==='production'&&commit&&commit!==m.preuves.commit){m.preuves.commit=commit;m.preuves.commits=uniq([...m.preuves.commits,commit]);change=true}
-  if(m.type==='audit'&&commit&&m.cible&&m.cible.commit&&commit!==m.cible.commit)pb.push('le commit de la pull request a changé depuis le début de l’audit');
-  msgMission(m,'a','Contrôle de la pull request : '+(statut==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés)':statut==='incomplet'?'INCOMPLET — '+pb.join(' ; '):pb.join(' ; ')));marquer('missions',m.id);
-  if(change&&t)invaliderAudits(t,'le commit de la pull request a changé ('+commit.slice(0,10)+')',L);
+  /* commit : la preuve doit porter sur le commit livré par la production. S'il n'était pas encore connu, celui de la PR le fixe. */
+  const attendu=p?S(p.preuves.commit):'';let adopte=false;
+  if(commit&&p){if(!attendu)adopte=true;else if(!egalCommit(commit,attendu))pb.push('le commit de la pull request ('+court(commit)+') n’est pas le commit livré par la production ('+court(attendu)+') : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull request sur le commit livré.')}
+  if(statut==='ok'&&pb.length)statut='probleme';
+  /* vérification depuis un audit : la PR doit être restée sur le commit audité */
+  const pbA=[];
+  if(m.type==='audit'&&commit){const c=S(m.cible&&m.cible.commit);if(!egalCommit(commit,c))pbA.push('le commit de la pull request a changé pendant l’audit ('+court(c)+' → '+court(commit)+') : audit périmé, validation refusée')}
+  const L=lot();L.garder('missions',m);if(p&&p!==m)L.garder('missions',p);if(t)L.garder('taches',t);
+  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs});
+  const texte=(st,probs)=>'Contrôle de la pull request : '+(st==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés, commit '+court(commit)+')':(st==='incomplet'?'INCOMPLET — ':'NON CONFORME — ')+probs.join(' ; '));
+  if(p){p.preuves.verif=fiche(p.preuves.verif,pb.slice(),statut);if(adopte){p.preuves.commit=commit;p.preuves.commits=uniq([...p.preuves.commits,commit])}msgMission(p,'a',texte(statut,pb));marquer('missions',p.id)}
+  const stM=statut==='ok'&&pbA.length?'probleme':statut;
+  if(m!==p){m.preuves.verif=fiche(m.preuves.verif,[...pb,...pbA],stM);msgMission(m,'a',texte(stM,[...pb,...pbA]));marquer('missions',m.id)}
+  if(t&&commit&&p&&p===pc){
+    if(adopte)invaliderAudits(t,'commit de la pull request fixé ('+court(commit)+')',L);
+    perimerAudits(t,commit,'la pull request est maintenant sur le commit '+court(commit)+', différent du commit audité',L);
+  }
   rendre();majTiroir(true);
-  toast(statut==='ok'?'Pull request conforme au périmètre':statut==='incomplet'?'Vérification incomplète : validation refusée':'Problèmes détectés : voir les preuves',()=>L.annuler());
+  toast(stM==='ok'?'Pull request conforme':stM==='incomplet'?'Vérification incomplète : validation refusée':'Non conforme : voir les preuves',()=>L.annuler());
   return m.preuves.verif;
 }
 /* séparation des droits : la clé d'écriture ne doit voir que studio-pilotage ; la clé de lecture, les jeux */

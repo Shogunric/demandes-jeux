@@ -1,0 +1,233 @@
+{
+ "version": "1.4.2",
+ "date": "2026-12-15 23:54",
+ "totaux": {
+  "PASS": 37,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "tests": [
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Version 1.4.2, protocole toujours v3",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "PR jamais vérifiée : la clôture (validation → terminé) est refusée",
+   "detail": "La pull request de « R1 menu » n’a jamais été vérifiée : touchez « Vérifier la pull request » dans la mission. Une vérification complète est obligatoire avant la clôture."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "PR jamais vérifiée : la tâche n’est pas « prête à valider » et la PR est signalée dans « Mes validations »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Après une vérification complète et conforme, la clôture fonctionne et la mission est close",
+   "detail": "{'etape': 'validation', 'valide': True, 'motif': 'La pull request de « R1 menu » n’a jamais été vérifiée : touchez « Vérifier la pull request » dans la mission. Une vérification complète est obligatoire avant la clôture.', 'ok': False, 'pstat': 'rapport', 'pret': False, 'signal': True, 'v': 'ok', 'm"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Vérification non conforme : clôture refusée, mission non close",
+   "detail": "La vérification de la pull request n’est pas conforme : voir les preuves de la mission."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Vérification incomplète : clôture refusée, mission non close",
+   "detail": "La vérification de la pull request est incomplète (fichiers non récupérés en entier ou erreur GitHub) : relancez « Vérifier la pull request »."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Toute mission de production qui serait close avec la tâche doit avoir sa preuve (pas seulement la dernière)",
+   "detail": "La pull request de « Mission » n’a jamais été vérifiée : touchez « Vérifier la pull request » dans la mission. Une vérification complète est obligatoire avant la clôture."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Une vérification faite pour une autre pull request ne compte pas",
+   "detail": "La vérification porte sur une autre pull request que celle de la mission : relancez « Vérifier la pull request »."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Compatibilité : une vérification 1.4.1 (sans lien de PR enregistré) ou 1.1.0 (sans statut) reste acceptée si elle est conforme et sur le bon commit",
+   "detail": "{'autre': 'La vérification porte sur une autre pull request que celle de la mission : relancez « Vérifier la pull request ».', 'ancien': '', 'ancienOk': ''}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "PR sur un autre commit que celui livré par la production : preuve refusée (non conforme), commit de la production inchangé",
+   "detail": "le commit de la pull request (e5e5e5e5e5) n’est pas le commit livré par la production (d4d4d4d4d4) : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull reques"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Commit abrégé dans le rapport (12 caractères) : reconnu comme le même commit, preuve acceptée",
+   "detail": "{'v': 'probleme', 'commit': 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', 'pb': 'le commit de la pull request (e5e5e5e5e5) n’est pas le commit livré par la production (d4d4d4d4d4) : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull request sur le commit livré"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Production sans commit annoncé : la vérification fixe le commit de la PR, preuve acceptée",
+   "detail": "{'v': 'probleme', 'commit': 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', 'pb': 'le commit de la pull request (e5e5e5e5e5) n’est pas le commit livré par la production (d4d4d4d4d4) : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull request sur le commit livré"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Nouveau commit livré après la vérification : l’ancienne preuve est refusée et la clôture aussi",
+   "detail": "La vérification porte sur le commit f6f6f6f6f6, pas sur le commit actuel de la production (a7a7a7a7a7) : preuve refusée, relancez « Vérifier la pull request »."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Preuve écrite par un tiers (orchestrateur) avec un commit différent : refusée",
+   "detail": "La vérification porte sur le commit c9c9c9c9c9, pas sur le commit actuel de la production (b8b8b8b8b8) : preuve refusée, relancez « Vérifier la pull request »."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Audit annulé : son rapport tardif est ignoré (tâche, contrôle qualité et statut inchangés, rapport tracé)",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Audit en pause (exécution interrompue) : rapport ignoré ; après reprise, le rapport est accepté",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Audit remplacé par un audit plus récent : son rapport est ignoré, celui du nouvel audit compte",
+   "detail": "Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité ne changen"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Rapport d’une exécution interrompue (run retiré) : ignoré ; un nouveau rapport saisi à la main reste possible",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Audit qui a déjà rendu PASS : un second rapport (FAIL) ne modifie ni la tâche ni le contrôle qualité",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Audit clos après un FAIL : un rapport PASS tardif est ignoré, la production reste relancée",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Production annulée : son rapport tardif est ignoré (pas d’audit créé)",
+   "detail": "{'a': False, 'aEtape': True, 'aQ': True, 'aStat': 'refusee', 'aMsg': True, 'b': False, 'bEtape': 'audit', 'bQ': '', 'b2': True, 'bFin': 'validation', 'c': False, 'cEtape': 'audit', 'cMsg': 'Rapport PASS reçu et ignoré : un audit plus récent (Relecteur) l’a remplacé. La tâche et son contrôle qualité "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Rapport d’une exécution d’une ancienne tentative ou interrompue : ignoré",
+   "detail": "('Rapport PASS reçu et ignoré : l’exécution « run-p1 » a été interrompue. La tâche et son co', 'Rapport PASS reçu et ignoré : l’exécution « run-old » appartient à la tentative 1 (tentati')"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Vérification depuis l’audit après un changement de commit : résultat non conforme, audit périmé",
+   "detail": "le commit de la pull request (6f6f6f6f6f) n’est pas le commit livré par la production (f6f6f6f6f6) : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull reques"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "… la preuve de la production devient non conforme et la validation est impossible (même avec un rapport tardif)",
+   "detail": "{'v': 'probleme', 'pb': 'le commit de la pull request (6f6f6f6f6f) n’est pas le commit livré par la production (f6f6f6f6f6) : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull request sur le commit livré. | le commit de la pull request a changé pendant l’au"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Audit déjà PASS puis commit changé, vérifié depuis la production : non conforme, audit périmé, retour en Audit, validation refusée",
+   "detail": "({'e': 'validation', 'ok': ''}, {'v': 'probleme', 'a': 'obsolete', 'e': 'audit', 'q': '', 'm': 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.', 'ok': False})"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Sans changement de commit, la vérification depuis l’audit est conforme et l’audit continue (attentes du producteur, pas de l’auditeur)",
+   "detail": "{'v': 'ok', 'pb': '', 'a': 'a_faire', 'pv': 'ok'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Commit changé ET liste de fichiers en erreur : vérification incomplète, audit tout de même périmé",
+   "detail": "{'v': 'incomplet', 'a': 'obsolete', 'm': 'Il manque un audit indépendant PASS de la tentative actuelle (même exécution, même commit, par un autre agent que le producteur).'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Mission sans pull request (aucune modification Git) : aucune vérification exigée, tâche prête à valider",
+   "detail": "{'b': '', 'signal': False, 'pret': True, 'm': '', 'ok': True, 'p': 'validee', 'e': 'termine', 'pr': '', 'branche': 'mission/test'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Mission sans pull request : la clôture fonctionne (même avec une branche prévue et un texte qui ressemble à un sha)",
+   "detail": "{'b': '', 'signal': False, 'pret': True, 'm': '', 'ok': True, 'p': 'validee', 'e': 'termine', 'pr': '', 'branche': 'mission/test'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Une nouvelle vérification conserve les champs inconnus de la preuve (localement et dans le dépôt)",
+   "detail": "{'s': 'sig-1', 'tr': [1, 2], 'v': 'ok'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Aucun nouveau statut de mission : liste identique au protocole v3",
+   "detail": "['a_faire', 'prete', 'en_cours', 'pause', 'rapport', 'bloquee', 'validee', 'refusee', 'obsolete']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Toutes les missions écrites dans le dépôt ont un statut du protocole v3",
+   "detail": "{'a_faire', 'rapport', 'refusee', 'prete', 'validee', 'obsolete'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Le texte du protocole v3 est inchangé (hors numéro de version de l’appli)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "UI",
+   "test": "Mission en pause : pas de zone de rapport, une explication à la place",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "UI",
+   "test": "Audit annulé : pas de zone de rapport",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "UI",
+   "test": "« Mes validations » explique qu’une PR n’a jamais été vérifiée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "UI",
+   "test": "Aucune erreur JavaScript",
+   "detail": "[]"
+  }
+ ]
+}

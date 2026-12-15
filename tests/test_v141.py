@@ -8,6 +8,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); RACINE = os.path.dirname(ICI)
 sys.path.insert(0, ICI)
 from fakegh import FakeGH, CLE_ECRITURE, CLE_LECTURE, DONNEES, JEU
 from playwright.async_api import async_playwright
+VERSION = '1.4.2'   # version attendue de l'appli testée
 
 RES = []
 def note(defaut, desc, ok, detail=''):
@@ -71,8 +72,8 @@ async def main():
         await pg.wait_for_selector('#app:not([hidden])', timeout=30000)
         await ev("DJT.synchro()")
         proto = gh.files.get('LISEZMOI-AGENTS.md', b'').decode()
-        note(9, 'Protocole v3 écrit dans le dépôt des données', 'protocole v3' in proto and 'appli 1.4.1' in proto, proto[:60])
-        note(9, 'Numéro de version 1.4.1', await ev("DJT.APPV") == '1.4.1')
+        note(9, 'Protocole v3 écrit dans le dépôt des données', 'protocole v3' in proto and ('appli ' + VERSION) in proto, proto[:60])
+        note(9, 'Numéro de version ' + VERSION, await ev("DJT.APPV") == VERSION)
         T = await ev(PREP)
 
         # ================= défaut 1 : audit lié à la tentative, à l'exécution et au commit =================
@@ -102,10 +103,13 @@ async def main():
         gh.pr(7, ['Assets/Scripts/F%03d.cs' % i for i in range(250)], sha='c0ffee0000000000000000000000000000000001')
         r = await ev(js(r"""const t=D.DB.taches.get(D1.t),P=D.DB.missions.get(D1.P),A2=D.DB.missions.get(D1.A2);
           const o={v0:D.auditValide(t)};const v=await D.verifierPR(P);
-          o.verif=v&&v.statut;o.commit=P.preuves.commit;o.A2=A2.statut;o.valide=D.auditValide(t);o.etape=t.etape;o.aConfier=D.validations().audit.some(x=>x.id===t.id);
-          const A3=D.lancerAudit(t,'manuel');o.cible3=A3&&A3.cible;D.rapport(A3,'OK\nRÉSULTAT : PASS','PASS');o.termine=D.peutAller(t,'termine');o.ok=D.validerTache(t);o.fin=t.etape;return o"""))
-        note(1, 'Un nouveau commit trouvé sur la pull request périme l’audit déjà PASS', r['v0'] and r['commit'].startswith('c0ffee') and r['A2'] == 'obsolete' and not r['valide'] and r['etape'] == 'audit', r)
-        note(1, 'La tâche réapparaît dans « Audit à confier » puis le nouvel audit vise le nouveau commit', r['aConfier'] and (r['cible3'] or {}).get('commit', '').startswith('c0ffee'), r['cible3'])
+          o.verif=v&&v.statut;o.commit=P.preuves.commit;o.A2=A2.statut;o.valide=D.auditValide(t);o.etape=t.etape;o.termine0=D.peutAller(t,'termine');
+          D.rapport(P,'Nouveau commit poussé : c0ffee0000000000000000000000000000000001\nRÉSULTAT : PASS','PASS');
+          const A3=D.auditActif(t);o.cible3=A3&&A3.cible;const v2=await D.verifierPR(P);o.verif2=v2&&v2.statut;
+          D.rapport(A3,'OK\nRÉSULTAT : PASS','PASS');o.termine=D.peutAller(t,'termine');o.ok=D.validerTache(t);o.fin=t.etape;return o"""))
+        # 1.4.2 (règle 2) : un commit de PR non annoncé par le producteur n'est plus adopté, la preuve est refusée
+        note(1, 'Un nouveau commit trouvé sur la pull request (non livré par le producteur) : preuve refusée, audit déjà PASS périmé, validation impossible', r['v0'] and r['verif'] == 'probleme' and r['commit'] == 'beef5678cafe' and r['A2'] == 'obsolete' and not r['valide'] and r['etape'] == 'audit' and r['termine0'] != '', r)
+        note(1, 'Après un nouveau rapport du producteur avec ce commit, le nouvel audit vise ce commit et la preuve est acceptée', (r['cible3'] or {}).get('commit', '').startswith('c0ffee') and r['verif2'] == 'ok', r['cible3'])
         note(1, 'Avec un audit valable et une vérification complète, la validation humaine fonctionne', r['termine'] == '' and r['ok'] is True and r['fin'] == 'termine', r['termine'])
 
         # ================= défaut 2 : un seul audit actif par tentative =================
@@ -206,9 +210,10 @@ async def main():
         gh.pr(25, ['Assets/Scripts/L%04d.cs' % i for i in range(3500)], sha='c0ffee25')
         async def verif(n):
             return await ev(js("const t=tache('D5 PR %d'),P=prod(t);P.pr='https://github.com/Shogunric/jeu-test/pull/%d';const v=await D.verifierPR(P);return v&&{statut:v.statut,fichiers:v.fichiers,attendus:v.attendus,problemes:v.problemes}" % (n, n)))
-        avant = len([l for l in gh.log if l[1] == '/repos/Shogunric/jeu-test/pulls/7/files'])
-        note(5, 'Pagination : 250 fichiers lus en 3 pages de 100 (PR 7)', avant == 3, '%d appels' % avant)
-        v = await verif(7); note(5, 'PR de 250 fichiers dans le périmètre : vérification « ok » avec 250/250 fichiers', v and v['statut'] == 'ok' and v['fichiers'] == 250 and v['attendus'] == 250, v)
+        appels = lambda: len([l for l in gh.log if l[1] == '/repos/Shogunric/jeu-test/pulls/7/files'])
+        n0 = appels(); v = await verif(7); n1 = appels() - n0
+        note(5, 'Pagination : 250 fichiers lus en 3 pages de 100 (PR 7)', n1 == 3, '%d appels' % n1)
+        note(5, 'PR de 250 fichiers dans le périmètre : vérification « ok » avec 250/250 fichiers', v and v['statut'] == 'ok' and v['fichiers'] == 250 and v['attendus'] == 250, v)
         v = await verif(20); note(5, 'PR d’exactement 100 fichiers : la page suivante vide est bien lue, « ok »', v and v['statut'] == 'ok' and v['fichiers'] == 100, v)
         v = await verif(21); note(5, 'Liste plus courte que le nombre annoncé par GitHub → « incomplet »', v and v['statut'] == 'incomplet' and any('incomplète' in x for x in v['problemes']), v)
         v = await verif(22); note(5, 'Erreur GitHub 500 sur la page 2 → « incomplet »', v and v['statut'] == 'incomplet' and any('500' in x for x in v['problemes']), v)

@@ -5,7 +5,7 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]tests(=|&|$)/.test
     get CFG(){return CFG},get TOKEN(){return TOKEN},get TOKEN_JEUX(){return TOKEN_JEUX},
     nJeu,nTache,nMission,nAgent,nStudio,nQ,X,
     creerJeu,creerTache,marquer,retirer,restaurer,purger,vivant,vivants,missionsDe,prodCourante,auditsDe,auditActif,auditValide,auditCourant,correspond,cibleDe,runCourant,
-    depsBloquantes,depsCassees,peutAller,changerEtapeTache,attribuer,attributionAuto,lancerAudit,rapport,commande,relancer,invaliderAudits,validerTache,renvoyerProduction,validations,preuveBloquante,consignes,
+    egalCommit,clotureBloquee,perimerAudits,rapportIrrecevable,depsBloquantes,depsCassees,peutAller,changerEtapeTache,attribuer,attributionAuto,lancerAudit,rapport,commande,relancer,invaliderAudits,validerTache,renvoyerProduction,validations,preuveBloquante,consignes,
     normDossier,dansDossiers,fichiersPR,verifierPR,verifierDroits,
     fusionner,merge3,sync,persisterNow,rendre,fermerModal,
     /* synchronise et attend la fin (plus rien à envoyer) */

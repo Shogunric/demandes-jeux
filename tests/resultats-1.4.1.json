@@ -1,6 +1,6 @@
 {
  "version": "1.4.1",
- "date": "2026-12-15 23:33",
+ "date": "2026-12-15 23:53",
  "totaux": {
   "PASS": 82,
   "FAIL": 0,
@@ -28,14 +28,14 @@
   {
    "statut": "PASS",
    "defaut": 9,
-   "test": "Numéro de version 1.4.1",
+   "test": "Numéro de version 1.4.2",
    "detail": ""
   },
   {
    "statut": "PASS",
    "defaut": 1,
    "test": "L’audit vise la mission, la tentative, l’exécution et le commit produits",
-   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 1, 'run': 'manuel-mxpa36tt0a1j170', 'commit': 'abc1234def0', 'pr': '', 'branche': 'mission/test'}"
+   "detail": "{'mission': 'mxpas1kx2m4w0h5', 'tentative': 1, 'run': 'manuel-mxpas1l40h11265', 'commit': 'abc1234def0', 'pr': '', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",
@@ -47,7 +47,7 @@
    "statut": "PASS",
    "defaut": 1,
    "test": "Audit PASS de la tentative 1 → contrôle qualité rattaché à l’audit, la tentative, l’exécution et le commit",
-   "detail": "{'resultat': 'PASS', 'note': 'Audit de Directeur', 'date': 1797374026579, 'par': 'ag-directeur', 'source': 'audit', 'mission': 'mxpa36tu70432p1', 'tentative': 1, 'run': 'manuel-mxpa36tt0a1j170', 'commit': 'abc1234def0'}"
+   "detail": "{'resultat': 'PASS', 'note': 'Audit de Directeur', 'date': 1797375186187, 'par': 'ag-directeur', 'source': 'audit', 'mission': 'mxpas1l50o4s0m3', 'tentative': 1, 'run': 'manuel-mxpas1l40h11265', 'commit': 'abc1234def0'}"
   },
   {
    "statut": "PASS",
@@ -71,19 +71,19 @@
    "statut": "PASS",
    "defaut": 1,
    "test": "Le nouvel audit vise la tentative 2, sa nouvelle exécution et son nouveau commit",
-   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'beef5678cafe', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+   "detail": "{'mission': 'mxpas1kx2m4w0h5', 'tentative': 2, 'run': 'manuel-mxpas1l91n0t0f6', 'commit': 'beef5678cafe', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",
    "defaut": 1,
-   "test": "Un nouveau commit trouvé sur la pull request périme l’audit déjà PASS",
-   "detail": "{'v0': True, 'verif': 'ok', 'commit': 'c0ffee0000000000000000000000000000000001', 'A2': 'obsolete', 'valide': False, 'etape': 'audit', 'aConfier': True, 'cible3': {'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr"
+   "test": "Un nouveau commit trouvé sur la pull request (non livré par le producteur) : preuve refusée, audit déjà PASS périmé, validation impossible",
+   "detail": "{'v0': True, 'verif': 'probleme', 'commit': 'beef5678cafe', 'A2': 'obsolete', 'valide': False, 'etape': 'audit', 'termine0': 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.', 'cible3': {'mission': 'mxpas1kx2m4w0h5', 'tentative': 2, 'run': 'manuel-"
   },
   {
    "statut": "PASS",
    "defaut": 1,
-   "test": "La tâche réapparaît dans « Audit à confier » puis le nouvel audit vise le nouveau commit",
-   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+   "test": "Après un nouveau rapport du producteur avec ce commit, le nouvel audit vise ce commit et la preuve est acceptée",
+   "detail": "{'mission': 'mxpas1kx2m4w0h5', 'tentative': 2, 'run': 'manuel-mxpas1md6e6e4l5', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",

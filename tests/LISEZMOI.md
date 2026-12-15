@@ -8,7 +8,8 @@ Les tests ouvrent l'appli dans un vrai navigateur (Chromium, sans fenêtre) et r
 | `fakegh.py` | Faux GitHub : dépôt des données, dépôt d'un jeu, pull requests paginées, erreurs et coupures simulées, droits des deux clés |
 | `test_v141.py` | 82 contrôles ciblés sur les 8 défauts corrigés en 1.4.1 (D1 à D8) et la compatibilité (D9) |
 | `test_parcours.py` | 41 contrôles « de bout en bout » : on utilise l'appli comme une personne, du premier lancement au téléphone |
-| `resultats-1.4.1.json`, `resultats-parcours.json` | Résultats de la dernière exécution |
+| `test_v142.py` | 37 contrôles de non-régression de la 1.4.2 : clôture avec PR (R1), commit de la preuve (R2), rapports tardifs (R3), commit changé pendant l'audit (R4), missions sans PR (R5), données et protocole v3 (R7), interface |
+| `resultats-1.4.1.json`, `resultats-parcours.json`, `resultats-1.4.2.json` | Résultats de la dernière exécution |
 
 Chaque contrôle donne **PASS** (réussi), **FAIL** (échoué) ou **BLOCKED** (impossible à exécuter, par exemple un écran introuvable).
 
@@ -24,6 +25,7 @@ Chaque contrôle donne **PASS** (réussi), **FAIL** (échoué) ou **BLOCKED** (i
    ```
    python tests/test_v141.py
    python tests/test_parcours.py
+   python tests/test_v142.py
    ```
 4. Chaque test affiche une ligne par contrôle et un total. Le programme se termine avec le code 0 seulement si tout est PASS.
 

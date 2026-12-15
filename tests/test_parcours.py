@@ -88,14 +88,16 @@ async def main():
         v = await pg.text_content('#drawer .box .callout'); note('contrôle de la PR : fichier hors périmètre et mauvais auteur détectés', 'Hors périmètre' in v and 'codex-bot' in v, v[:120])
         await pg.wait_for_timeout(2000)
         note('contrôle de la PR : le commit trouvé périme l’audit lancé sans commit', missions()['missions/' + aud[0]['id'] + '.json']['statut'] == 'obsolete')
-        # l'agent corrige sa PR : bonne branche, bons fichiers, nouveau commit
+        # 1.4.2 : une PR non conforme se corrige par une nouvelle tentative du producteur, qui livre un nouveau commit
+        await pg.fill('#m-corr', 'Ne modifie que Assets/Scripts et signe avec le compte codex-bot'); await pg.click('[data-act=mc-corriger]'); await pg.wait_for_timeout(300)
         gh.pr(7, ['Assets/Scripts/Menu.cs'], head='mission/abc-test', user='codex-bot', sha='c0ffee0000000000000000000000000000000002')
         await pg.fill('#m-br', 'mission/abc-test'); await pg.press('#m-br', 'Tab'); await pg.wait_for_timeout(300)
+        await pg.fill('#r-txt', 'PR corrigée https://github.com/Shogunric/jeu-test/pull/7 commit c0ffee0000000000000000000000000000000002\nRÉSULTAT : PASS'); await pg.click('[data-act=m-rapport]'); await pg.wait_for_timeout(400)
         await pg.click('[data-act=m-verif]'); await pg.wait_for_timeout(900)
         v = await pg.text_content('#drawer .box .callout'); note('contrôle de la PR corrigée : conforme', 'Contrôle réussi' in v, v[:160])
-        await pg.click('#drawer [data-act=mc-audit]'); await pg.wait_for_timeout(2300)
+        await pg.wait_for_timeout(2000)
         M = missions(); aud2 = [m for m in M.values() if m['type'] == 'audit' and m['tache'] == t['id'] and m['statut'] != 'obsolete']
-        note('nouvel audit demandé : il vise le nouveau commit', len(aud2) == 1 and aud2[0]['cible']['commit'].endswith('0002'))
+        note('nouveau rapport du producteur : un nouvel audit vise le nouveau commit', len(aud2) == 1 and aud2[0]['cible']['commit'].endswith('0002') and aud2[0]['cible']['tentative'] == 3, [(m['statut'], m['cible']) for m in aud2])
         await fermer(); await pg.click(f'#page [data-open="m:{aud2[0]["id"]}"]'); await pg.wait_for_selector('#drawer [data-act=m-rapport]')
         await pg.fill('#r-txt', 'Conforme au GDD\nRÉSULTAT : PASS'); await pg.click('[data-act=m-rapport]'); await pg.wait_for_timeout(300)
         await fermer()

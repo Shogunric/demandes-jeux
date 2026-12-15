@@ -47,19 +47,47 @@ const depsCassees=t=>depsBloquantes(t).filter(x=>x.raison);
 const texteDeps=d=>d.map(x=>'« '+x.titre+' »'+(x.raison==='supprimée'?' (supprimée sans être terminée : restaurez-la ou retirez la dépendance)':x.raison==='introuvable'?' (retirez cette dépendance)':'')).join(', ');
 function creeCycle(t,depId){const vus=new Set(),pile=[depId];while(pile.length){const x=pile.pop();if(x===t.id)return true;if(vus.has(x))continue;vus.add(x);const d=DB.taches.get(x);if(d)pile.push(...d.dependDe)}return false}
 /* production et audits : chaque audit vise une tentative, une exécution et un commit précis */
+/* deux sha désignent le même commit : identiques, ou l'un est l'abréviation (7 caractères ou plus) de l'autre ; deux valeurs vides sont égales */
+function egalCommit(a,b){a=S(a).trim().toLowerCase();b=S(b).trim().toLowerCase();if(a===b)return true;if(a.length<7||b.length<7)return false;return a.startsWith(b)||b.startsWith(a)}
+const court=c=>S(c)?S(c).slice(0,10):'non renseigné';
 const prodCourante=t=>missionsDe(t.id).filter(m=>m.type==='production'&&!['refusee','obsolete'].includes(m.statut)).pop()||null;
 const auditsDe=t=>missionsDe(t.id).filter(m=>m.type==='audit');
 function runCourant(p){if(!p)return '';const ex=[...p.executions].reverse().find(x=>x.run&&(!x.tentative||x.tentative===p.tentative));if(ex)return ex.run;const r=[...p.messages].reverse().find(x=>x.type==='rapport'&&x.run);return r?r.run:''}
 const cibleDe=p=>({mission:p.id,tentative:p.tentative,run:runCourant(p),commit:p.preuves.commit,pr:p.pr,branche:p.branche});
-function correspond(a,p){const c=a&&a.cible;if(!c||!p)return false;return c.mission===p.id&&c.tentative===p.tentative&&S(c.run)===S(runCourant(p))&&S(c.commit)===S(p.preuves.commit)&&S(c.pr)===S(p.pr)&&S(c.branche)===S(p.branche)}
+function correspond(a,p){const c=a&&a.cible;if(!c||!p)return false;return c.mission===p.id&&c.tentative===p.tentative&&S(c.run)===S(runCourant(p))&&egalCommit(c.commit,p.preuves.commit)&&S(c.pr)===S(p.pr)&&S(c.branche)===S(p.branche)}
 const auditActif=t=>{const p=prodCourante(t);return auditsDe(t).find(a=>ACTIVES.includes(a.statut)&&!(a.statut==='rapport'&&a.resultat==='PASS')&&correspond(a,p))||null};
 const auditCourant=t=>{const p=prodCourante(t);return auditsDe(t).filter(a=>!['obsolete','refusee'].includes(a.statut)&&correspond(a,p)).pop()||null};
 function auditValide(t){
   const p=prodCourante(t),q=t.qualite;if(!p||q.resultat!=='PASS'||q.source!=='audit'||!q.mission)return false;
   const a=DB.missions.get(q.mission);if(!a||a.supprime||a.statut==='obsolete'||a.agent===p.agent||a.resultat!=='PASS')return false;
-  return correspond(a,p)&&q.tentative===p.tentative&&S(q.commit)===S(p.preuves.commit)&&S(q.run)===S(runCourant(p));
+  return correspond(a,p)&&q.tentative===p.tentative&&egalCommit(q.commit,p.preuves.commit)&&S(q.run)===S(runCourant(p));
 }
-function preuveBloquante(p){const v=p&&p.preuves.verif;if(!v)return '';if(v.commit&&S(v.commit)!==S(p.preuves.commit))return '';return v.statut==='ok'?'':v.statut==='incomplet'?'La vérification de la pull request est incomplète (fichiers non récupérés en entier ou erreur GitHub) : relancez « Vérifier la pull request ».':'La vérification de la pull request a trouvé des problèmes : voir les preuves de la mission.'}
+/* preuve de pull request : exigée seulement si la mission a une PR (une mission sans modification Git n'en a pas besoin) ;
+   elle doit être complète, conforme, porter sur cette PR et sur le commit actuel de la production */
+function preuveBloquante(p){
+  if(!p||!S(p.pr).trim())return '';
+  const v=p.preuves.verif;
+  if(!v)return 'La pull request de « '+p.titre+' » n’a jamais été vérifiée : touchez « Vérifier la pull request » dans la mission. Une vérification complète est obligatoire avant la clôture.';
+  if(v.pr&&S(v.pr)!==S(p.pr))return 'La vérification porte sur une autre pull request que celle de la mission : relancez « Vérifier la pull request ».';
+  if(v.statut==='incomplet')return 'La vérification de la pull request est incomplète (fichiers non récupérés en entier ou erreur GitHub) : relancez « Vérifier la pull request ».';
+  if(v.statut!=='ok')return 'La vérification de la pull request n’est pas conforme : voir les preuves de la mission.';
+  if(!S(v.commit)||!S(p.preuves.commit)||!egalCommit(v.commit,p.preuves.commit))return 'La vérification porte sur le commit '+court(v.commit)+', pas sur le commit actuel de la production ('+court(p.preuves.commit)+') : preuve refusée, relancez « Vérifier la pull request ».';
+  return '';
+}
+/* clôture d'une tâche : toutes les missions de production qui seraient closes doivent avoir une preuve valable */
+const FERMABLES=['rapport','en_cours','prete','a_faire','pause'];
+function clotureBloquee(t){
+  const p=prodCourante(t);let r=preuveBloquante(p);if(r)return r;
+  for(const m of missionsDe(t.id))if(m!==p&&m.type==='production'&&FERMABLES.includes(m.statut)){r=preuveBloquante(m);if(r)return r}
+  return '';
+}
+/* le commit de la pull request a changé : tout audit qui visait un autre commit est périmé, et son contrôle qualité annulé */
+function perimerAudits(t,commit,raison,L){
+  let n=0;const p=prodCourante(t);
+  for(const a of auditsDe(t))if(ACTIVES.includes(a.statut)&&!egalCommit(a.cible&&a.cible.commit,commit)){if(L)L.garder('missions',a);a.statut='obsolete';a.verrou=null;const ex=a.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}msgMission(a,'a','Audit périmé : '+raison);marquer('missions',a.id);n++}
+  if(t.qualite.source==='audit'&&t.qualite.resultat&&t.etape!=='termine'&&!egalCommit(t.qualite.commit,commit)){if(L)L.garder('taches',t);t.qualite=nQ(null);if(t.etape==='validation')t.etape=p&&p.resultat==='PASS'&&p.statut==='rapport'?'audit':'production';noter(t,'Contrôle qualité annulé : '+raison);marquer('taches',t.id);n++}
+  return n;
+}
 /* tout audit qui ne vise plus la tentative actuelle devient périmé ; un contrôle qualité qui n'est plus valable est annulé */
 function invaliderAudits(t,raison,L){
   const p=prodCourante(t);let n=0;
@@ -86,7 +114,7 @@ function peutAller(t,e){
   if(e==='termine'){
     if(t.etape!=='validation')return 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.';
     if(!auditValide(t))return 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.';
-    return preuveBloquante(prodCourante(t));
+    return clotureBloquee(t);
   }
   return '';
 }
@@ -103,7 +131,7 @@ function changerEtapeTache(t,e,ordre,silencieux){
   if(anc===e){marquer('taches',t.id);rendre();return true}
   t.etape=e;
   if(e==='backlog'||e==='production'){if(t.qualite.resultat){t.qualite=nQ(null)}}
-  if(e==='termine'){noter(t,'Validée et terminée par '+monNom());for(const m of missionsDe(t.id))if(['rapport','en_cours','prete','a_faire','pause'].includes(m.statut)){L.garder('missions',m);m.statut='validee';m.verrou=null;msgMission(m,'a','Mission validée (tâche terminée)');marquer('missions',m.id)}}
+  if(e==='termine'){noter(t,'Validée et terminée par '+monNom());for(const m of missionsDe(t.id))if(FERMABLES.includes(m.statut)){L.garder('missions',m);m.statut='validee';m.verrou=null;msgMission(m,'a','Mission validée (tâche terminée)');marquer('missions',m.id)}}
   else noter(t,'Déplacée vers « '+nomDe(ET,e)+' »');
   marquer('taches',t.id);
   if(!silencieux){rendre();majTiroir();toast(e==='termine'?'Tâche validée et terminée':'Déplacée vers « '+nomDe(ET,e)+' »',()=>L.annuler())}
@@ -190,18 +218,49 @@ function consignes(m){
 }
 function msgMission(m,type,texte,de,res,run){m.messages.push({id:uid(),de:de||'moi',qui:(de||'moi')==='moi'?monNom():'',type,texte,date:Date.now(),resultat:res||'',run:run||''})}
 /* exécution réelle : celle de l'orchestrateur (verrou) ou un envoi à la main ; sinon on en crée une pour tracer le rapport */
-function executionPour(m){
-  let ex=[...m.executions].reverse().find(x=>x.statut==='en_cours'&&(!x.tentative||x.tentative===m.tentative)&&(!m.verrou||!m.verrou.run||x.run===m.verrou.run));
+function executionPour(m,run){
+  let ex=run?m.executions.find(x=>x.run===run):null;if(!ex)ex=[...m.executions].reverse().find(x=>x.statut==='en_cours'&&(!x.tentative||x.tentative===m.tentative)&&(!m.verrou||!m.verrou.run||x.run===m.verrou.run));
   if(!ex&&m.verrou&&m.verrou.run)ex=[...m.executions].reverse().find(x=>x.run===m.verrou.run);
   if(!ex){const run='manuel-'+uid();ex={id:run,run,agent:m.agent,tentative:m.tentative,debut:Date.now(),fin:0,statut:'en_cours',note:'rapport enregistré à la main'};m.executions.push(ex)}
   if(!ex.tentative)ex.tentative=m.tentative;
   return ex;
 }
 /* rapport d'un agent : fait avancer la tâche selon le circuit */
-function rapport(m,texte,res){
+/* un rapport n'est recevable que de la mission en cours : pas d'une mission annulée, périmée, close, en pause (exécution interrompue),
+   remplacée par une autre, ni d'une exécution interrompue, terminée ou d'une ancienne tentative */
+function rapportIrrecevable(m,t,run){
+  const aud=m.type==='audit';
+  if(m.statut==='refusee')return (aud?'l’audit':'la mission')+' a été annulé'+(aud?'':'e');
+  if(m.statut==='obsolete')return 'l’audit est périmé (le travail audité a changé)';
+  if(m.statut==='validee')return (aud?'l’audit':'la mission')+' est déjà clos'+(aud?'':'e');
+  if(m.statut==='pause')return (aud?'l’audit':'la mission')+' est en pause, son exécution est interrompue : reprenez-l'+(aud?'e':'a')+' avant d’enregistrer un rapport';
+  if(aud&&m.statut==='rapport')return 'cet audit a déjà rendu son rapport : pour un nouvel avis, confiez un nouvel audit';
+  if(run){
+    const ex=m.executions.find(x=>x.run===run);
+    if(!ex)return 'exécution « '+run+' » inconnue';
+    if(ex.statut==='interrompue')return 'l’exécution « '+run+' » a été interrompue';
+    if(ex.statut!=='en_cours')return 'l’exécution « '+run+' » est déjà terminée';
+    if(ex.tentative&&ex.tentative!==m.tentative)return 'l’exécution « '+run+' » appartient à la tentative '+ex.tentative+' (tentative actuelle : '+m.tentative+')';
+    if(m.verrou&&m.verrou.run&&m.verrou.run!==run)return 'l’exécution « '+run+' » a été remplacée par « '+m.verrou.run+' »';
+  }
+  if(!t)return '';
+  if(aud){
+    const idx=t.missions.indexOf(m.id),suiv=auditsDe(t).find(a=>a.id!==m.id&&a.statut!=='refusee'&&(idx<0?a.cree>m.cree:t.missions.indexOf(a.id)>idx));
+    if(suiv)return 'un audit plus récent ('+agentNom(suiv.agent)+') l’a remplacé';
+    if(!correspond(m,prodCourante(t)))return 'le travail audité a changé depuis (autre tentative, exécution, commit, pull request ou branche)';
+  }else{const p=prodCourante(t);if(p&&p.id!==m.id)return 'une autre mission de production l’a remplacée'}
+  return '';
+}
+/* rapport d'un agent : fait avancer la tâche selon le circuit */
+function rapport(m,texte,res,run){
   const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);
-  if(t&&m.type==='audit'&&!correspond(m,prodCourante(t))){m.statut='obsolete';msgMission(m,'rapport',texte,m.agent,res);msgMission(m,'a','Rapport reçu pour un travail qui a changé depuis : audit périmé, la tâche n’avance pas.');marquer('missions',m.id);rendre();majTiroir(true);toast('Audit périmé : le travail a changé depuis (autre tentative, exécution ou commit). La tâche n’avance pas.',()=>L.annuler());return}
-  const ex=executionPour(m);ex.fin=Date.now();ex.statut=res==='BLOCKED'?'bloquee':'terminee';
+  const motif=rapportIrrecevable(m,t,run);
+  if(motif){
+    if(m.type==='audit'&&ACTIVES.includes(m.statut)&&m.statut!=='rapport'&&t&&!correspond(m,prodCourante(t))){m.statut='obsolete';m.verrou=null}
+    msgMission(m,'a','Rapport '+(res||'')+' reçu et ignoré : '+motif+'. La tâche et son contrôle qualité ne changent pas.\n---\n'+S(texte).slice(0,3000),'moi','',run||'');
+    marquer('missions',m.id);rendre();majTiroir(true);toast('Rapport ignoré : '+motif+'.',()=>L.annuler());return false;
+  }
+  const ex=executionPour(m,run);ex.fin=Date.now();ex.statut=res==='BLOCKED'?'bloquee':'terminee';
   msgMission(m,'rapport',texte,m.agent,res,ex.run);m.resultat=res;m.statut=res==='BLOCKED'?'bloquee':'rapport';m.verrou=null;
   const pr=(/(https:\/\/github\.com\/[^\s)]+\/pull\/\d+)/.exec(texte)||[])[1];if(pr&&!m.pr)m.pr=pr;
   const cm=(texte.match(/\b[0-9a-f]{7,40}\b/g)||[]).filter(x=>/[a-f]/.test(x)&&/\d/.test(x));if(cm.length){m.preuves.commits=uniq([...m.preuves.commits,...cm]);if(m.type==='production')m.preuves.commit=cm[cm.length-1]}
@@ -221,7 +280,7 @@ function rapport(m,texte,res){
     else if(res==='FAIL')t.etape='production';
     marquer('taches',t.id);
   }
-  rendre();majTiroir(true);toast('Rapport enregistré : '+res+suite,()=>L.annuler());
+  rendre();majTiroir(true);toast('Rapport enregistré : '+res+suite,()=>L.annuler());return true;
 }
 /* commandes d'une mission */
 function commande(m,act,texte){
@@ -248,7 +307,7 @@ function validations(){
   const G={valider:[],rapports:[],questions:[],attente:[],preuves:[],audit:[],deps:[]};
   for(const t of vivants('taches')){
     if(t.etape==='termine')continue;
-    if(t.etape==='validation'&&auditValide(t))G.valider.push(t);
+    if(t.etape==='validation'&&auditValide(t)&&!clotureBloquee(t))G.valider.push(t);
     if(depsCassees(t).length)G.deps.push(t);
     if(t.attente&&t.attente!=='audit')G.attente.push(t);
     const p=prodCourante(t);
@@ -257,7 +316,7 @@ function validations(){
   for(const m of vivants('missions')){
     if((m.statut==='rapport'&&m.resultat!=='PASS')||m.statut==='bloquee')G.rapports.push(m);
     const der=m.messages[m.messages.length-1];if(der&&der.type==='question'&&ACTIVES.includes(m.statut))G.questions.push(m);
-    if(m.preuves.verif&&m.preuves.verif.statut!=='ok'&&ACTIVES.includes(m.statut))G.preuves.push(m);
+    if(ACTIVES.includes(m.statut)&&((m.preuves.verif&&m.preuves.verif.statut!=='ok')||(m.type==='production'&&m.resultat==='PASS'&&preuveBloquante(m))))G.preuves.push(m);
   }
   G.total=G.valider.length+G.rapports.length+G.questions.length+G.attente.length+G.preuves.length+G.audit.length+G.deps.length;
   return G;
@@ -267,7 +326,7 @@ function aTraiter(){
   G.valider.forEach(t=>L.push({niv:2,txt:'Tâche à valider',sous:t.titre,open:'t:'+t.id,q:'PASS'}));
   G.rapports.forEach(m=>L.push({niv:3,txt:m.statut==='bloquee'?'Mission bloquée':'Rapport en échec',sous:m.titre+' · '+agentNom(m.agent),open:'m:'+m.id,q:m.resultat||'BLOCKED'}));
   G.questions.forEach(m=>L.push({niv:2,txt:'Question de '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id}));
-  G.preuves.forEach(m=>L.push({niv:3,txt:m.preuves.verif.statut==='incomplet'?'Pull request non vérifiée en entier':'Pull request hors périmètre',sous:m.titre,open:'m:'+m.id,q:m.preuves.verif.statut==='incomplet'?'BLOCKED':'FAIL'}));
+  G.preuves.forEach(m=>{const v=m.preuves.verif,st=v?v.statut:'';L.push({niv:3,txt:!v?'Pull request jamais vérifiée':st==='incomplet'?'Pull request non vérifiée en entier':st==='ok'?'Preuve de pull request à refaire':'Pull request non conforme',sous:m.titre,open:'m:'+m.id,q:st==='probleme'?'FAIL':'BLOCKED'})});
   G.deps.forEach(t=>L.push({niv:3,txt:'Dépendance supprimée ou introuvable',sous:t.titre,open:'t:'+t.id,q:'BLOCKED'}));
   G.attente.forEach(t=>L.push({niv:1,txt:'En attente',sous:t.titre+' · '+t.attente,open:'t:'+t.id}));
   G.audit.forEach(t=>L.push({niv:2,txt:'Audit à confier',sous:t.titre,open:'t:'+t.id}));

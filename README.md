@@ -36,7 +36,18 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `vendor/qrcode.js` : QR code pour ajouter un appareil (bibliothèque MIT de Kazuhiko Arase)
 - `fonts/` : police DM Sans (licence SIL Open Font License)
 - `tests/` : tests automatiques (voir `tests/LISEZMOI.md`) et leurs derniers résultats
-- `RAPPORT-1.4.1.md` : rapport de la version de consolidation 1.4.1
+- `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md` : rapports des versions de consolidation et de stabilisation
+
+## Version 1.4.2 : stabilisation avant l'orchestrateur StudioIA
+
+Suite à l'audit indépendant de Codex sur la 1.4.1. Aucune nouvelle fonctionnalité, aucune refonte graphique ; données et protocole v3 préservés. Détails : `RAPPORT-1.4.2.md`.
+
+1. **Clôture refusée** pour une mission qui a une pull request tant qu'il n'existe pas de vérification complète et conforme (vérifiée pour cette PR).
+2. **Preuve refusée** si le commit vérifié n'est pas le commit actuel de la production (les commits abrégés sont reconnus). Un commit de PR non annoncé par le producteur n'est plus adopté : il faut un nouveau rapport du producteur.
+3. **Rapports tardifs ignorés** (tracés dans la mission, sans effet sur la tâche ni sur le contrôle qualité) : audit annulé, périmé, clos, en pause, remplacé par un audit plus récent, déjà rendu, exécution interrompue ou d'une ancienne tentative ; même règle pour une production annulée ou remplacée.
+4. **Commit changé pendant un audit** : la vérification est non conforme, l'audit concerné est périmé et la validation refusée, que l'on vérifie depuis la production ou depuis l'audit (qui applique désormais le périmètre du producteur, pas celui de l'auditeur).
+5. **Pas de PR imposée** : une mission sans pull request (rédaction, conception…) se valide sans vérification Git.
+6. **Tests** : 37 nouveaux contrôles (`tests/test_v142.py`) ; les 123 contrôles existants relancés : 160 PASS.
 
 ## Version 1.4.1 : consolidation après le 2e audit indépendant
 
