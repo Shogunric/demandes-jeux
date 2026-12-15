@@ -19,7 +19,10 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - Ce dépôt ne contient **que le code** de l'appli.
 - Les données sont rangées dans un **dépôt GitHub privé** (par défaut `studio-pilotage`), un fichier JSON par jeu, tâche, agent et mission.
   L'appli y écrit aussi `LISEZMOI-AGENTS.md`, qui décrit le format pour un orchestrateur ou un agent.
-- La clé d'accès GitHub est **chiffrée sur l'appareil** avec votre mot de passe (AES-256-GCM, clé dérivée par PBKDF2-SHA-256, 600 000 itérations).
+- L'appli utilise **deux clés GitHub séparées**, toutes deux **chiffrées sur l'appareil** avec votre mot de passe (AES-256-GCM, clé dérivée par PBKDF2-SHA-256, 600 000 itérations) :
+  - la **clé d'écriture**, limitée au seul dépôt des données (`Contents : Read and write`) ;
+  - la **clé de lecture des jeux** (facultative), limitée aux dépôts des jeux, en lecture seule (`Contents` et `Pull requests : Read-only`). Elle sert à afficher les branches, commits et pull requests et à vérifier les pull requests.
+  « Réglages → GitHub → Vérifier la séparation des droits » contrôle que chaque clé ne voit que ses dépôts.
 - Une copie des données reste sur chaque appareil pour fonctionner sans réseau ; elle est renvoyée sur GitHub dès que la connexion revient.
 
 ## Contenu
@@ -32,6 +35,24 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `manifest.webmanifest`, `icons/` : installation comme application (PC et téléphone)
 - `vendor/qrcode.js` : QR code pour ajouter un appareil (bibliothèque MIT de Kazuhiko Arase)
 - `fonts/` : police DM Sans (licence SIL Open Font License)
+- `tests/` : tests automatiques (voir `tests/LISEZMOI.md`) et leurs derniers résultats
+- `RAPPORT-1.4.1.md` : rapport de la version de consolidation 1.4.1
+
+## Version 1.4.1 : consolidation après le 2e audit indépendant
+
+Aucune fonctionnalité retirée ; les données existantes restent lisibles telles quelles. Détails et résultats des tests : `RAPPORT-1.4.1.md`.
+
+1. **Audits rattachés au travail audité** : chaque audit porte une `cible` (mission de production, tentative, identifiant d'exécution, commit, pull request, branche). Dès que ce travail change (nouveau rapport, correction, renvoi en production, annulation, lien de PR ou branche modifiés, nouveau commit trouvé sur la PR), les audits en cours deviennent **« Périmés »** et le contrôle qualité est annulé. Un rapport d'audit périmé ne fait plus avancer la tâche.
+2. **Un seul audit actif par tentative** (à la main comme en automatique).
+3. **Dépendances supprimées ou introuvables** : la tâche reste bloquée et elle est signalée dans « Mes validations ».
+4. **Remise en file après un audit FAIL** : la mission repasse « En file » si elle avait été lancée pour l'orchestrateur, « À lancer » sinon ; jamais « En cours » sans exécution réelle. Nouveaux statuts affichés : *À lancer*, *En file*, *Périmée*.
+5. **Vérification complète des pull requests** : toutes les pages de fichiers sont lues et comparées au total annoncé par GitHub ; en cas d'erreur, de coupure ou de liste incomplète, la vérification est « incomplète » et la validation est refusée.
+6. **Périmètre des dossiers strict** : `Assets/Scripts` n'autorise plus `Assets/ScriptsOld`.
+7. **Champs inconnus conservés** (ceux de l'orchestrateur), à tous les niveaux, y compris lors des fusions.
+8. **Deux clés GitHub** : écriture sur `studio-pilotage` seulement, lecture seule sur les dépôts des jeux ; jamais de repli sur la clé d'écriture.
+9. **Tests automatiques** (`tests/`) : 82 contrôles ciblés sur ces défauts et 41 contrôles de parcours complet.
+
+Protocole v3 pour les agents et l'orchestrateur (`LISEZMOI-AGENTS.md` du dépôt de données). Les versions 1.2 à 1.4 de la feuille de route du premier audit ont été livrées ensemble dans la 1.1.0.
 
 ## Version 1.1.0 : fiabilité, nouvelles vues, bibliothèque
 

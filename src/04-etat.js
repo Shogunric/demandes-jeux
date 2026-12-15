@@ -1,5 +1,5 @@
 /* ================= état ================= */
-let CFG=null, KEY=null, TOKEN='';
+let CFG=null, KEY=null, TOKEN='', TOKEN_JEUX='';
 const DB={studio:nStudio(null),pc:null,jeux:new Map(),taches:new Map(),agents:new Map(),missions:new Map(),assets:new Map()};
 /* sha : version connue sur GitHub ; base : dernière version commune (sert à fusionner champ par champ) */
 const META={sha:{},base:{},dirty:new Set(),del:new Map(),ver:{}};

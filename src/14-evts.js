@@ -83,7 +83,7 @@ async function action(a,el,e){
     case 'mc-annuler':if(tir)commande(tir,'annuler');break;
     case 'm-deverrou':if(tir)commande(tir,'deverrouiller');break;
     case 'mc-corriger':if(tir){const x=val('m-corr');if(!x){toast('Écrivez ce qu’il faut corriger.');break}commande(tir,'corriger',x)}break;
-    case 'mc-audit':if(tir){const t=vivant('taches',tir.tache);if(!t)break;if(t.etape!=='audit'&&!peutAller(t,'audit')){t.etape='audit';marquer('taches',t.id)}const L=lot(),m=lancerAudit(t,'manuel',L);rendre(true);majTiroir(true);toast(m&&typeof m!=='string'?'Audit confié à '+agentNom(m.agent):'Aucun autre agent disponible et autorisé pour auditer.',m&&typeof m!=='string'?()=>L.annuler():null)}break;
+    case 'mc-audit':if(tir){const t=vivant('taches',tir.tache);if(!t)break;if(t.etape!=='audit'&&!peutAller(t,'audit')){t.etape='audit';marquer('taches',t.id)}const L=lot(),m=lancerAudit(t,'manuel',L);rendre(true);majTiroir(true);toast(m&&typeof m!=='string'?'Audit confié à '+agentNom(m.agent):typeof m==='string'?m:'Aucun autre agent disponible et autorisé pour auditer.',m&&typeof m!=='string'?()=>L.annuler():null)}break;
     case 'm-verif':if(tir)verifierPR(tir);break;
     case 'm-rapport':if(tir){const txt=val('r-txt');if(!txt){toast('Collez d’abord le rapport de l’agent.');break}let res=($('#drawer input[name=r-res]:checked')||{}).value;if(!res){const mm=/R[ÉE]SULTAT\s*:\s*(PASS|FAIL|BLOCKED)/i.exec(txt);res=mm&&mm[1].toUpperCase()}if(!res){toast('Choisissez le résultat : PASS, FAIL ou BLOCKED.');break}rapport(tir,txt,res)}break;
     /* liste : actions groupées */
@@ -103,6 +103,8 @@ async function action(a,el,e){
     case 'cb-purge':{purger(el.dataset.c,el.dataset.id);rendre(true);corbeille();toast('Supprimé définitivement');break}
     case 'relier':ecranGitHub(true);break;
     case 'cle':changerCle();break;
+    case 'cle-jeux':changerCleJeux();break;
+    case 'droits':verifierDroits();break;
     case 'appareil':ajouterAppareil();break;
     case 'mdp':changerMdp();break;
     case 'oublier':modal('Oublier cet appareil ?','<p>La clé GitHub et la copie locale des données seront effacées de cet appareil. Vos données restent dans le dépôt GitHub : vous pourrez les retrouver en ajoutant cet appareil à nouveau.</p>'+(META.dirty.size||META.del.size?'<p class="callout warn">Attention : des modifications n’ont pas encore été envoyées sur GitHub. Elles seront perdues.</p>':''),()=>{lsDel(LS_CFG);lsDel(LS_DATA);location.hash='';location.reload()},'Oublier cet appareil',true);break;
@@ -187,7 +189,7 @@ document.addEventListener('change',async e=>{
   }else{
     if(t.dataset.mf==='agent'){const a=vivant('agents',t.value);if(!a)return;const p=tir.type==='audit'?prodCourante(vivant('taches',tir.tache)||{id:''}):null;if(!autorise(a,tir.jeu)||p&&p.agent===a.id){toast(p&&p.agent===a.id?'L’auditeur doit être différent du producteur.':'Ce jeu n’est pas dans le périmètre de '+a.nom+'.');t.value=tir.agent;return}const L=lot();L.garder('missions',tir);tir.agent=a.id;msgMission(tir,'a','Mission confiée à '+a.nom);const tk=vivant('taches',tir.tache);if(tk&&tir.type==='production'){L.garder('taches',tk);tk.responsable=a.id;marquer('taches',tk.id)}marquer('missions',tir.id);rendre();majTiroir(true);toast('Mission confiée à '+a.nom,()=>L.annuler())}
     else if(t.dataset.mf==='priorite'){tir.priorite=t.value;msgMission(tir,'a','Priorité : '+nomDe(PRI,t.value));marquer('missions',tir.id);rendre();majTiroir(true)}
-    else if(t.dataset.mf){viderPlans();rendre()}
+    else if(t.dataset.mf){viderPlans();if(tir.type==='production'&&['pr','branche'].includes(t.dataset.mf)){const tt=vivant('taches',tir.tache);if(tt&&invaliderAudits(tt,(t.dataset.mf==='pr'?'lien de pull request':'branche')+' de la production modifié'))toast('Le travail a changé : les audits en cours sont périmés.')}rendre();majTiroir(true)}
   }
 });
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(enAttente){const ae=document.activeElement;if(!(ae&&page().contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')))rendre(true)}},0)});

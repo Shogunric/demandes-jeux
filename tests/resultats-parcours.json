@@ -1,0 +1,257 @@
+{
+ "version": "1.4.1",
+ "date": "2026-12-15 23:34",
+ "totaux": {
+  "PASS": 41,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "tests": [
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "protocole v3 écrit dans le dépôt",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "modèle Standard proposé par défaut",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "modèle : 17 tâches créées",
+   "detail": "17"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "dépendances du modèle reprises",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "attribution : pas d’agent non compétent pour une tâche Animation",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "attribution : tâche racine attribuée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "attribution : tâche dépendante non attribuée tant que sa dépendance n’est pas finie",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "attribution : uniquement des missions de production, « À lancer »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "glisser-déposer : saut d’étape refusé",
+   "detail": "Il manque un audit indépendant PASS de la tentative actuelle (même exécution, même commit, par un autre agent que le producteur)."
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "aucune tâche validée ou terminée sans travail",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "pas de bouton « valider » sur une mission",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "rapport FAIL : la tâche reste en production",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "rapport PASS : tâche en audit + un audit créé",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "audit indépendant (autre agent que le producteur)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "tentative 2 après correction, et l’audit vise la tentative 2",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "contrôle de la PR : fichier hors périmètre et mauvais auteur détectés",
+   "detail": "Problèmes détectés (15 déc., 23:34) : 2 fichiers vérifiés sur 2, commit c0ffee000000, branche mission/abc-test → main, a"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "contrôle de la PR : le commit trouvé périme l’audit lancé sans commit",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "contrôle de la PR corrigée : conforme",
+   "detail": "Contrôle réussi (15 déc., 23:34) : 1 fichier vérifié sur 1, commit c0ffee000000, branche mission/abc-test → main, auteur codex-bot."
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "nouvel audit demandé : il vise le nouveau commit",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "Mes validations : tâche prête à valider",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "validation humaine → terminé",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "dépendance terminée → tâche suivante attribuée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "fusion : titre local + priorité et note de l’agent gardés",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "actions groupées : passage à Terminé refusé",
+   "detail": "0 tâche modifiée · 2 refusées : Une tâche ne peut être termi"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "Gantt : 3 barres",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "Gantt : conflit de dépendance signalé",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "calendrier : échéances affichées",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "onglet GitHub du jeu (lu avec la clé de lecture) : branche non protégée signalée, PR listée",
+   "detail": " La branche principale main n’est pas protégée : un agent pourrait y écrire directement. La protéger"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "bibliothèque : asset + capture dans le dépôt",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "bibliothèque : vignette affichée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "recherche globale",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "verrou et exécution de l’orchestrateur affichés",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "agents : tableau d’activité affiché",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "corbeille : suppression douce sur GitHub",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "corbeille : restauration",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "copie locale chiffrée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "ancienne copie en clair rechiffrée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "téléphone ajouté par QR : la clé de lecture suit (onglet GitHub lisible)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "téléphone : pas de défilement horizontal",
+   "detail": "390"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "téléphone : onglets des missions sans défilement horizontal de la page",
+   "detail": "390"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "aucune erreur JavaScript, console ou réseau inattendue",
+   "detail": "[]"
+  }
+ ]
+}

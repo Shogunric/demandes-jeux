@@ -1,0 +1,31 @@
+# Tests automatiques de « Demandes de jeux »
+
+Les tests ouvrent l'appli dans un vrai navigateur (Chromium, sans fenêtre) et remplacent GitHub par un
+**faux GitHub** (`fakegh.py`) : aucune donnée réelle n'est lue ni modifiée, aucune vraie clé n'est utilisée.
+
+| Fichier | Rôle |
+|---|---|
+| `fakegh.py` | Faux GitHub : dépôt des données, dépôt d'un jeu, pull requests paginées, erreurs et coupures simulées, droits des deux clés |
+| `test_v141.py` | 82 contrôles ciblés sur les 8 défauts corrigés en 1.4.1 (D1 à D8) et la compatibilité (D9) |
+| `test_parcours.py` | 41 contrôles « de bout en bout » : on utilise l'appli comme une personne, du premier lancement au téléphone |
+| `resultats-1.4.1.json`, `resultats-parcours.json` | Résultats de la dernière exécution |
+
+Chaque contrôle donne **PASS** (réussi), **FAIL** (échoué) ou **BLOCKED** (impossible à exécuter, par exemple un écran introuvable).
+
+## Lancer les tests (sur un ordinateur)
+
+1. Installer Python 3.10 ou plus récent.
+2. Dans un terminal, installer l'outil de navigateur automatique :
+   ```
+   pip install playwright pillow
+   python -m playwright install chromium
+   ```
+3. Se placer dans le dossier de l'appli (celui qui contient `index.html`), puis lancer :
+   ```
+   python tests/test_v141.py
+   python tests/test_parcours.py
+   ```
+4. Chaque test affiche une ligne par contrôle et un total. Le programme se termine avec le code 0 seulement si tout est PASS.
+
+Les tests démarrent eux-mêmes un petit serveur local (adresse `localhost`). L'accès spécial aux fonctions internes
+(`window.DJT`) n'existe **que** sur `localhost` avec `?tests` dans l'adresse : il n'est jamais actif sur le site publié.

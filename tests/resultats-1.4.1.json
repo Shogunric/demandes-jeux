@@ -1,0 +1,503 @@
+{
+ "version": "1.4.1",
+ "date": "2026-12-15 23:33",
+ "totaux": {
+  "PASS": 82,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "tests": [
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Connexion : la même clé pour l’écriture et la lecture est refusée",
+   "detail": "Utilisez deux clés différentes : l’une écrit dans les données, l’autre lit seulement les jeux."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Connexion : une clé de lecture qui voit aussi le dépôt des données est refusée",
+   "detail": "La clé de lecture des jeux a aussi accès au dépôt des données. Créez-la avec seulement les dépôts des jeux (Only select repositories)."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Protocole v3 écrit dans le dépôt des données",
+   "detail": "# Studio de jeux — protocole v3 pour les agents et l'orchest"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Numéro de version 1.4.1",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "L’audit vise la mission, la tentative, l’exécution et le commit produits",
+   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 1, 'run': 'manuel-mxpa36tt0a1j170', 'commit': 'abc1234def0', 'pr': '', 'branche': 'mission/test'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "L’audit est confié à un autre agent que le producteur",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Audit PASS de la tentative 1 → contrôle qualité rattaché à l’audit, la tentative, l’exécution et le commit",
+   "detail": "{'resultat': 'PASS', 'note': 'Audit de Directeur', 'date': 1797374026579, 'par': 'ag-directeur', 'source': 'audit', 'mission': 'mxpa36tu70432p1', 'tentative': 1, 'run': 'manuel-mxpa36tt0a1j170', 'commit': 'abc1234def0'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Après une correction, l’ancien audit devient « périmé »",
+   "detail": "obsolete"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Après une correction, l’ancien contrôle qualité est annulé et la tâche ne peut plus être terminée",
+   "detail": "Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Un rapport d’audit tardif sur une tentative périmée ne fait pas avancer la tâche",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Le nouvel audit vise la tentative 2, sa nouvelle exécution et son nouveau commit",
+   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'beef5678cafe', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Un nouveau commit trouvé sur la pull request périme l’audit déjà PASS",
+   "detail": "{'v0': True, 'verif': 'ok', 'commit': 'c0ffee0000000000000000000000000000000001', 'A2': 'obsolete', 'valide': False, 'etape': 'audit', 'aConfier': True, 'cible3': {'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "La tâche réapparaît dans « Audit à confier » puis le nouvel audit vise le nouveau commit",
+   "detail": "{'mission': 'mxpa36tj2x0m2i1', 'tentative': 2, 'run': 'manuel-mxpa36ty5r5t5w2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Avec un audit valable et une vérification complète, la validation humaine fonctionne",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Un audit est créé automatiquement après le rapport PASS (un seul)",
+   "detail": "1"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Un deuxième audit à la main est refusé tant qu’un audit est actif",
+   "detail": "Un audit est déjà en cours pour la tentative 1 (Directeur) : un seul audit actif par tentative."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "L’attribution automatique ne crée pas de deuxième audit",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Un audit BLOCKED reste l’audit actif : pas de deuxième audit en parallèle",
+   "detail": "Un audit est déjà en cours pour la tentative 1 (Directeur) : un seul audit actif par tentative."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Après annulation de l’audit bloqué, un nouvel audit peut être confié (toujours un seul actif)",
+   "detail": "ag-relecteur"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Une tentative qui a déjà un audit PASS valable refuse un nouvel audit",
+   "detail": "Cette tentative a déjà un audit PASS valable."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 2,
+   "test": "Interface : le bouton « Demander un audit » est masqué quand un audit est déjà actif",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Une dépendance non terminée mise à la corbeille bloque la tâche",
+   "detail": "Cette tâche attend : « D3 décor » (supprimée sans être terminée : restaurez-la ou retirez la dépendance)."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Une dépendance introuvable bloque la tâche (manuel et automatique)",
+   "detail": "Cette tâche attend : « tâche introuvable (tache-qui-n-existe-pas) » (retirez cette dépendance)."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Les dépendances cassées sont signalées dans « Mes validations »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Une dépendance supprimée puis purgée de la corbeille reste bloquante (introuvable)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Une dépendance terminée puis supprimée ne bloque pas (pas de régression)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Une dépendance terminée puis introuvable (fichier effacé) bloque par prudence",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 3,
+   "test": "Interface : la fiche de la tâche montre la dépendance cassée",
+   "detail": "BacklogD3 éclairageParcoursProductionRapport du producteurAudit indépendantContrôle qualité PASSVotre validation Cette t"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Une mission préparée est « À lancer » (pas « En cours ») tant qu’elle n’est pas lancée",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Envoyer les consignes à la main crée une vraie exécution « En cours »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Audit FAIL (lancement manuel) : tentative 2 « À lancer », jamais remise directement « En cours »",
+   "detail": "a_faire"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Audit FAIL : l’exécution précédente est close, l’audit est clos, la tâche revient en production",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Audit FAIL : la correction demandée figure dans les nouvelles consignes",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Lancement pour l’orchestrateur : « En file » (prete) avec le mode de lancement noté",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Le rapport clôt l’exécution réelle de l’orchestrateur et l’audit vise ce run",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Audit FAIL (orchestrateur) : tentative 2 remise « En file », verrou vidé, aucune exécution fictive",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Retirer le verrou d’une exécution orchestrateur la remet « En file » et close l’exécution",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 4,
+   "test": "Reprise après pause selon le mode de lancement (manuel → En cours, orchestrateur → En file)",
+   "detail": "{'s0': 'a_faire', 'l0': '', 's1': 'en_cours', 'l1': 'manuel', 'tentative': 2, 'statut': 'a_faire', 'verrou': None, 'exEnCours': 0, 'exRun': 'terminee', 'A': 'validee', 'etape': 'production', 'commit': '', 'consigne': True, 'aLancer': 'À lancer', 'enFile': 'En file', 'q0': 'prete', 'ql': 'orchestrate"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Pagination : 250 fichiers lus en 3 pages de 100 (PR 7)",
+   "detail": "3 appels"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "PR de 250 fichiers dans le périmètre : vérification « ok » avec 250/250 fichiers",
+   "detail": "{'statut': 'ok', 'fichiers': 250, 'attendus': 250, 'problemes': []}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "PR d’exactement 100 fichiers : la page suivante vide est bien lue, « ok »",
+   "detail": "{'statut': 'ok', 'fichiers': 100, 'attendus': 100, 'problemes': []}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Liste plus courte que le nombre annoncé par GitHub → « incomplet »",
+   "detail": "{'statut': 'incomplet', 'fichiers': 100, 'attendus': 120, 'problemes': ['liste des fichiers non récupérée en entier : liste incomplète : 100 fichiers reçus sur 120. Validation refusée.']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Erreur GitHub 500 sur la page 2 → « incomplet »",
+   "detail": "{'statut': 'incomplet', 'fichiers': 100, 'attendus': 250, 'problemes': ['liste des fichiers non récupérée en entier : GitHub a répondu 500 sur la page 2 des fichiers (Erreur simulée). Validation refusée.']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Erreur GitHub 403 sur la liste des fichiers → « incomplet »",
+   "detail": "{'statut': 'incomplet', 'fichiers': 0, 'attendus': 1, 'problemes': ['liste des fichiers non récupérée en entier : GitHub a répondu 403 sur la page 1 des fichiers (Erreur simulée). Validation refusée.']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Coupure réseau pendant la lecture des fichiers → « incomplet »",
+   "detail": "{'statut': 'incomplet', 'fichiers': 0, 'attendus': 1, 'problemes': ['Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule. Validation refusée.']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "PR de plus de 3000 fichiers (limite GitHub) → « incomplet »",
+   "detail": "{'statut': 'incomplet', 'fichiers': 3000, 'attendus': 3500, 'problemes': ['liste des fichiers non récupérée en entier : liste incomplète : 3000 fichiers reçus sur 3500 (GitHub ne liste pas plus de 3000 fichiers). Validation refusée.']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Pull request introuvable → « incomplet », pas de validation",
+   "detail": "{'statut': 'incomplet', 'fichiers': 0, 'attendus': 0, 'problemes': ['pull request introuvable : la clé de lecture a-t-elle accès à Shogunric/jeu-test ?']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Vérification incomplète : la validation humaine de la tâche est refusée",
+   "detail": "La vérification de la pull request est incomplète (fichiers non récupérés en entier ou erreur GitHub) : relancez « Vérifier la pull request »."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Vérification incomplète signalée dans « Mes validations »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 5,
+   "test": "Après une nouvelle vérification complète (même commit), la validation est possible",
+   "detail": "{'v': 'ok', 'valide': True, 'termine': '', 'ok': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Un dossier autorisé couvre ses fichiers et sous-dossiers",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Un dossier voisin au nom proche (Assets/ScriptsOld) n’est PAS autorisé",
+   "detail": "{'ok': True, 'sous': True, 'voisin': False, 'fichier': False, 'meme': False, 'slash': False, 'point': True, 'abs': True, 'anti': True, 'remonte': False, 'casse': False, 'vide': True, 'n1': 'Assets/Scripts/', 'n2': 'Assets/Scripts/', 'n3': '', 'racine': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Un fichier au nom proche (Assets/Scripts.cs) ou le dossier lui-même ne sont pas autorisés",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Écritures du dossier normalisées (./, / initial, barres inverses, doubles /)",
+   "detail": "{'ok': True, 'sous': True, 'voisin': False, 'fichier': False, 'meme': False, 'slash': False, 'point': True, 'abs': True, 'anti': True, 'remonte': False, 'casse': False, 'vide': True, 'n1': 'Assets/Scripts/', 'n2': 'Assets/Scripts/', 'n3': '', 'racine': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Chemin avec « .. » toujours refusé ; la casse compte",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Sans dossier défini, tous les chemins restent autorisés (comportement inchangé)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Vérification de PR : le dossier voisin et l’ancien chemin d’un fichier renommé sont signalés",
+   "detail": "['Assets/ScriptsOld/Hack.cs', 'Docs/Ancien.cs']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 6,
+   "test": "Les consignes de l’agent précisent « Assets/Scripts/ (et sous-dossiers uniquement) »",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Mission : champ inconnu au premier niveau conservé après modification",
+   "detail": "{'pid': 1234, 'machine': 'ForSure'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Mission : champs inconnus dans executions[], messages[] et preuves conservés",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Tâche : champs inconnus (premier niveau, qualite, sous-tâches) conservés",
+   "detail": "priorité calculée"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Agent et studio : champs inconnus imbriqués conservés",
+   "detail": "{'orchProfil': 'unity', 'jeux': ['*'], 'dossiers': ['Assets/Scripts'], 'actions': ['lire', 'ecrire', 'branche', 'pr']}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Fusion avec une modification de l’orchestrateur : ses nouveaux champs et ceux de l’appli coexistent",
+   "detail": "{'pid': 1234, 'machine': 'ForSure', 'etape': 'build'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 7,
+   "test": "Les noms dangereux (__proto__, constructor) sont ignorés sans pollution",
+   "detail": "{'pollue': True, 'own': False, 'ok': 1}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Aucun appel aux dépôts des jeux avec la clé d’écriture",
+   "detail": "[]"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Toutes les écritures du dépôt des données utilisent la clé d’écriture",
+   "detail": "54"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "La clé de lecture ne sert jamais à lire ou écrire les données (hors contrôle de séparation)",
+   "detail": "[]"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "« Vérifier la séparation des droits » : tout est conforme quand chaque clé ne voit que ses dépôts",
+   "detail": "[{'ok': True, 't': 'Clé d’écriture : accès au dépôt des données Shogunric/studio-pilotage.'}, {'ok': True, 't': 'Clé d’écriture : pas d’accès à Shogunric/jeu-test (normal).'}, {'ok': True, 't': 'Clé de lecture : accès à Shogunric/jeu-test.'}, {'ok': True, 't': 'Clé de lecture : pas d’accès au dépôt "
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "« Vérifier la séparation des droits » détecte une clé d’écriture qui voit un dépôt de jeu",
+   "detail": "['Clé d’écriture : elle a aussi accès à Shogunric/jeu-test. Retirez ce dépôt de la clé d’écriture (Repository access).']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Les deux clés sont stockées chiffrées sur l’appareil (jamais en clair)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Réglages : la clé d’écriture est refusée comme clé de lecture",
+   "detail": "Cette clé est votre clé d’écriture : créez une clé à part, en lecture seule."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Réglages : une clé de lecture qui voit le dépôt des données est refusée",
+   "detail": "Cette clé a accès au dépôt des données Shogunric/studio-pilotage : retirez-le de la clé (Repository access) pour qu’elle ne serve qu’à lire les jeux."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Sans clé de lecture : aucune vérification de PR, et aucun repli sur la clé d’écriture",
+   "detail": "[]"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Réglages : la clé de lecture des jeux peut être ajoutée à nouveau",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Verrouillage : les clés sont effacées de la mémoire",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Déverrouillage : la clé de lecture est déchiffrée avec le mot de passe",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 8,
+   "test": "Ajout d’un appareil (QR) : la clé de lecture est transmise chiffrée",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Compatibilité : les données de la v1.1 se chargent sans erreur, champs ajoutés avec des valeurs neutres",
+   "detail": "{'etape': 'validation', 'valide': False, 'termine': 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.', 'aConfier': True, 'cible': None, 'lancement': ''}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Compatibilité : un ancien audit sans cible ne permet pas de terminer ; la tâche est proposée pour un nouvel audit",
+   "detail": "L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire."
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Compatibilité : un ancien fichier modifié par l’appli garde ses champs (dont ceux inconnus)",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": 1,
+   "test": "Interface : modifier le lien de la pull request de la production périme l’audit en cours",
+   "detail": "obsolete"
+  },
+  {
+   "statut": "PASS",
+   "defaut": 9,
+   "test": "Aucune erreur JavaScript pendant tous les tests",
+   "detail": "[]"
+  }
+ ]
+}

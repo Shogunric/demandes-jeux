@@ -5,7 +5,7 @@
    Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.1.0', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.4.1', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
 /* ================= outils ================= */
 const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -48,7 +48,7 @@ const AVC=['#8FC1DE','#E3A92B','#7F9F84','#E39B9B','#D4704A','#A99BD1','#C9B28A'
 const col=k=>COUL[k]||COUL.sable;
 const EJ=[{id:'demande',nom:'Nouvelle demande',c:'ciel'},{id:'etude',nom:'En étude',c:'moutarde'},{id:'validee',nom:'Validée',c:'sauge'},{id:'conception',nom:'Conception',c:'rose'},{id:'dev',nom:'Développement',c:'terracotta'},{id:'tests',nom:'Tests',c:'lavande'},{id:'publie',nom:'Publié',c:'foret'}];
 const ET=[{id:'backlog',nom:'Backlog',c:'sable'},{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'},{id:'validation',nom:'Validation',c:'moutarde'},{id:'termine',nom:'Terminé',c:'foret'}];
-const MS=[{id:'a_faire',nom:'Préparée',c:'ciel'},{id:'prete',nom:'Lancée',c:'sauge'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'pause',nom:'En pause',c:'sable'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'}];
+const MS=[{id:'a_faire',nom:'À lancer',c:'ciel'},{id:'prete',nom:'En file',c:'sauge'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'pause',nom:'En pause',c:'sable'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'},{id:'obsolete',nom:'Périmée',c:'sable'}];
 const ACTIVES=['a_faire','prete','en_cours','pause','rapport','bloquee'];
 const MTYPES=[{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'}];
 const CATS=['Personnages','Animations','Vêtements','Équipements','Véhicules','Bâtiments','Environnements','Composants Unity','Interface','Audio'];
@@ -96,45 +96,52 @@ const MODELE_DEF={id:'standard',nom:'Standard StudioIA',sections:['Direction','G
  {s:'Distribution',t:'Builds et publication',c:'Coordination',d:[15]}
 ]};
 
-/* ================= normalisation (les fichiers peuvent venir des agents) ================= */
-const nFil=a=>A(a).filter(o=>o&&typeof o==='object').map(o=>({id:S(o.id)||uid(),date:N(o.date),qui:S(o.qui),texte:S(o.texte),type:o.type==='c'?'c':'a',src:S(o.src),run:S(o.run)})).slice(-400);
+/* ================= normalisation (les fichiers peuvent venir des agents) =================
+   Les champs connus sont vérifiés ; les champs inconnus (ajoutés par l'orchestrateur ou un agent)
+   sont conservés tels quels, à tous les niveaux, pour ne jamais effacer leurs informations. */
+const objP=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const X=(o,n)=>{const r={};if(objP(o))for(const k of Object.keys(o))if(!(k in n)&&k!=='__proto__'&&k!=='constructor'&&k!=='prototype')r[k]=o[k];return Object.assign(r,n)};
+const nFil=a=>A(a).filter(objP).map(o=>X(o,{id:S(o.id)||uid(),date:N(o.date),qui:S(o.qui),texte:S(o.texte),type:o.type==='c'?'c':'a',src:S(o.src),run:S(o.run)})).slice(-400);
 const nPri=v=>PRI.some(p=>p.id===v)?v:'normale';
-const nQ=q=>{q=q||{};return{resultat:QR.includes(q.resultat)?q.resultat:'',note:S(q.note),date:N(q.date),par:S(q.par),source:q.source==='audit'?'audit':q.source==='manuel'?'manuel':''}};
+const nQ=q=>{q=objP(q)?q:{};return X(q,{resultat:QR.includes(q.resultat)?q.resultat:'',note:S(q.note),date:N(q.date),par:S(q.par),source:q.source==='audit'?'audit':q.source==='manuel'?'manuel':'',mission:S(q.mission),tentative:N(q.tentative),run:S(q.run),commit:S(q.commit)})};
 const uniq=a=>[...new Set(A(a).map(S).filter(Boolean))];
-function nModele(m){m=m||{};return{id:S(m.id)||uid(),nom:S(m.nom).slice(0,80)||'Modèle',sections:A(m.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),
-  taches:A(m.taches).filter(x=>x&&typeof x==='object').slice(0,200).map(x=>({s:S(x.s),t:S(x.t).slice(0,200),c:S(x.c),d:A(x.d).map(Number).filter(n=>Number.isInteger(n)&&n>=0)})).filter(x=>x.t)}}
+function nModele(m){m=objP(m)?m:{};return X(m,{id:S(m.id)||uid(),nom:S(m.nom).slice(0,80)||'Modèle',sections:A(m.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),
+  taches:A(m.taches).filter(objP).slice(0,200).map(x=>X(x,{s:S(x.s),t:S(x.t).slice(0,200),c:S(x.c),d:A(x.d).map(Number).filter(n=>Number.isInteger(n)&&n>=0)})).filter(x=>x.t)})}
 function nStudio(o){
-  o=o||{};const cl={};EJ.forEach(e=>{cl[e.id]=Array.isArray(o.checklists&&o.checklists[e.id])?o.checklists[e.id].map(S).map(s=>s.trim()).filter(Boolean).slice(0,30):clone(CL_DEF[e.id])});
-  const q={};MOTEURS.forEach(m=>{const x=o.quotas&&o.quotas[m.id]||{};q[m.id]={jusqua:okd(x.jusqua)?x.jusqua:'',note:S(x.note)}});
-  return{v:2,checklists:cl,autoTaches:o.autoTaches!==false,autoAudit:o.autoAudit!==false,gameDirector:S(o.gameDirector),modeles:Array.isArray(o.modeles)?o.modeles.map(nModele):[clone(MODELE_DEF)],quotas:q,protocole:N(o.protocole),maj:N(o.maj)};
+  o=objP(o)?o:{};const cl={};EJ.forEach(e=>{cl[e.id]=Array.isArray(o.checklists&&o.checklists[e.id])?o.checklists[e.id].map(S).map(s=>s.trim()).filter(Boolean).slice(0,30):clone(CL_DEF[e.id])});
+  const q={};MOTEURS.forEach(m=>{const x=objP(o.quotas)&&objP(o.quotas[m.id])?o.quotas[m.id]:{};q[m.id]=X(x,{jusqua:okd(x.jusqua)?x.jusqua:'',note:S(x.note)})});
+  return X(o,{v:3,checklists:X(o.checklists,cl),autoTaches:o.autoTaches!==false,autoAudit:o.autoAudit!==false,gameDirector:S(o.gameDirector),modeles:Array.isArray(o.modeles)?o.modeles.map(nModele):[clone(MODELE_DEF)],quotas:X(o.quotas,q),protocole:N(o.protocole),maj:N(o.maj)});
 }
-function nJeu(o,id){return{id,nom:S(o.nom).slice(0,120)||'Sans nom',depot:S(o.depot),couleur:COUL[o.couleur]?o.couleur:'sauge',etape:EJ.some(e=>e.id===o.etape)?o.etape:'demande',description:S(o.description),demandeur:S(o.demandeur),plateforme:S(o.plateforme),genre:S(o.genre),priorite:nPri(o.priorite),echeance:okd(o.echeance)?o.echeance:'',gdd:S(o.gdd),modele:S(o.modele),
-  decisions:A(o.decisions).filter(Boolean).map(d=>({id:S(d.id)||uid(),texte:S(d.texte),date:okd(d.date)?d.date:'',par:S(d.par)})),
-  jalons:A(o.jalons).filter(Boolean).map(j=>({id:S(j.id)||uid(),nom:S(j.nom),date:okd(j.date)?j.date:'',fait:!!j.fait,depend:S(j.depend)})),
-  builds:A(o.builds).filter(Boolean).map(b=>({id:S(b.id)||uid(),version:S(b.version),date:okd(b.date)?b.date:'',lien:S(b.lien),resultat:QR.includes(b.resultat)?b.resultat:'',note:S(b.note)})),
-  sections:A(o.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
-function nTache(o,id){return{id,jeu:S(o.jeu),section:S(o.section),titre:S(o.titre).slice(0,200)||'Sans titre',description:S(o.description),etape:ET.some(e=>e.id===o.etape)?o.etape:'backlog',priorite:nPri(o.priorite),competence:S(o.competence),debut:okd(o.debut)?o.debut:'',echeance:okd(o.echeance)?o.echeance:'',responsable:S(o.responsable),
+function nJeu(o,id){return X(o,{id,nom:S(o.nom).slice(0,120)||'Sans nom',depot:S(o.depot),couleur:COUL[o.couleur]?o.couleur:'sauge',etape:EJ.some(e=>e.id===o.etape)?o.etape:'demande',description:S(o.description),demandeur:S(o.demandeur),plateforme:S(o.plateforme),genre:S(o.genre),priorite:nPri(o.priorite),echeance:okd(o.echeance)?o.echeance:'',gdd:S(o.gdd),modele:S(o.modele),
+  decisions:A(o.decisions).filter(objP).map(d=>X(d,{id:S(d.id)||uid(),texte:S(d.texte),date:okd(d.date)?d.date:'',par:S(d.par)})),
+  jalons:A(o.jalons).filter(objP).map(j=>X(j,{id:S(j.id)||uid(),nom:S(j.nom),date:okd(j.date)?j.date:'',fait:!!j.fait,depend:S(j.depend)})),
+  builds:A(o.builds).filter(objP).map(b=>X(b,{id:S(b.id)||uid(),version:S(b.version),date:okd(b.date)?b.date:'',lien:S(b.lien),resultat:QR.includes(b.resultat)?b.resultat:'',note:S(b.note)})),
+  sections:A(o.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)})}
+function nTache(o,id){return X(o,{id,jeu:S(o.jeu),section:S(o.section),titre:S(o.titre).slice(0,200)||'Sans titre',description:S(o.description),etape:ET.some(e=>e.id===o.etape)?o.etape:'backlog',priorite:nPri(o.priorite),competence:S(o.competence),debut:okd(o.debut)?o.debut:'',echeance:okd(o.echeance)?o.echeance:'',responsable:S(o.responsable),
   dependDe:uniq(o.dependDe).filter(x=>x!==id),attente:S(o.attente),
-  sousTaches:A(o.sousTaches).filter(Boolean).map(s=>({id:S(s.id)||uid(),t:S(s.t),ok:!!s.ok})),qualite:nQ(o.qualite),mission:S(o.mission),missions:uniq(o.missions),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
-function nAgent(o,id){const p=o.perimetre||{};return{id,nom:S(o.nom).slice(0,60)||'Agent',type:TYPES.some(t=>t.id===o.type)?o.type:'autre',role:S(o.role),competences:A(o.competences).map(S).filter(Boolean),actif:o.actif!==false,disponible:o.disponible!==false,quotaJusqua:okd(o.quotaJusqua)?o.quotaJusqua:'',quotaNote:S(o.quotaNote),compteGithub:S(o.compteGithub).replace(/^@/,''),
-  perimetre:{jeux:Array.isArray(p.jeux)?p.jeux.map(S):['*'],dossiers:A(p.dossiers).map(S).map(s=>s.trim()).filter(Boolean),actions:A(p.actions).map(S).filter(a=>ACTIONS.some(x=>x.id===a))},consignes:S(o.consignes),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
+  sousTaches:A(o.sousTaches).filter(objP).map(s=>X(s,{id:S(s.id)||uid(),t:S(s.t),ok:!!s.ok})),qualite:nQ(o.qualite),mission:S(o.mission),missions:uniq(o.missions),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)})}
+function nAgent(o,id){const p=objP(o.perimetre)?o.perimetre:{};return X(o,{id,nom:S(o.nom).slice(0,60)||'Agent',type:TYPES.some(t=>t.id===o.type)?o.type:'autre',role:S(o.role),competences:A(o.competences).map(S).filter(Boolean),actif:o.actif!==false,disponible:o.disponible!==false,quotaJusqua:okd(o.quotaJusqua)?o.quotaJusqua:'',quotaNote:S(o.quotaNote),compteGithub:S(o.compteGithub).replace(/^@/,''),
+  perimetre:X(p,{jeux:Array.isArray(p.jeux)?p.jeux.map(S):['*'],dossiers:A(p.dossiers).map(S).map(s=>s.trim()).filter(Boolean),actions:A(p.actions).map(S).filter(a=>ACTIONS.some(x=>x.id===a))}),consignes:S(o.consignes),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)})}
 function nMission(o,id){
-  const v=o.verrou&&typeof o.verrou==='object'&&o.verrou.par?{par:S(o.verrou.par),run:S(o.verrou.run),jusqua:N(o.verrou.jusqua)}:null;
-  const pr=o.preuves&&typeof o.preuves==='object'?o.preuves:{},vf=pr.verif&&typeof pr.verif==='object'?pr.verif:null;
-  return{id,type:o.type==='audit'?'audit':'production',tache:S(o.tache),jeu:S(o.jeu),agent:S(o.agent),titre:S(o.titre).slice(0,200)||'Mission',instructions:S(o.instructions),statut:MS.some(s=>s.id===o.statut)?o.statut:'a_faire',mode:o.mode==='auto'?'auto':'manuel',priorite:nPri(o.priorite),tentative:Math.max(1,N(o.tentative,1)),
+  const v=objP(o.verrou)&&o.verrou.par?X(o.verrou,{par:S(o.verrou.par),run:S(o.verrou.run),jusqua:N(o.verrou.jusqua)}):null;
+  const pr=objP(o.preuves)?o.preuves:{},vf=objP(pr.verif)?pr.verif:null,c=objP(o.cible)?o.cible:null;
+  const st=vf?(['ok','probleme','incomplet'].includes(vf.statut)?vf.statut:vf.ok?'ok':'probleme'):'';
+  return X(o,{id,type:o.type==='audit'?'audit':'production',tache:S(o.tache),jeu:S(o.jeu),agent:S(o.agent),titre:S(o.titre).slice(0,200)||'Mission',instructions:S(o.instructions),statut:MS.some(s=>s.id===o.statut)?o.statut:'a_faire',mode:o.mode==='auto'?'auto':'manuel',priorite:nPri(o.priorite),tentative:Math.max(1,N(o.tentative,1)),
+  lancement:['orchestrateur','manuel'].includes(o.lancement)?o.lancement:'',
+  cible:c?X(c,{mission:S(c.mission),tentative:N(c.tentative),run:S(c.run),commit:S(c.commit),pr:S(c.pr),branche:S(c.branche)}):null,
   branche:S(o.branche),pr:S(o.pr),resultat:QR.includes(o.resultat)?o.resultat:'',verrou:v,
-  executions:A(o.executions).filter(x=>x&&typeof x==='object').map(x=>({id:S(x.id||x.run)||uid(),run:S(x.run),agent:S(x.agent),debut:N(x.debut),fin:N(x.fin),statut:S(x.statut),note:S(x.note)})).slice(-50),
-  preuves:{commits:A(pr.commits).map(S).filter(Boolean).slice(0,50),verif:vf?{date:N(vf.date),ok:!!vf.ok,base:S(vf.base),tete:S(vf.tete),auteur:S(vf.auteur),fichiers:N(vf.fichiers),horsPerimetre:A(vf.horsPerimetre).map(S).slice(0,50),problemes:A(vf.problemes).map(S).slice(0,20)}:null},
-  messages:A(o.messages).filter(x=>x&&typeof x==='object').map(x=>({id:S(x.id)||uid(),de:S(x.de)||'moi',qui:S(x.qui),type:['instruction','reponse','rapport','question','a'].includes(x.type)?x.type:'reponse',texte:S(x.texte),date:N(x.date),resultat:QR.includes(x.resultat)?x.resultat:'',run:S(x.run)})).slice(-400),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)};
+  executions:A(o.executions).filter(objP).map(x=>X(x,{id:S(x.id||x.run)||uid(),run:S(x.run),agent:S(x.agent),tentative:N(x.tentative),debut:N(x.debut),fin:N(x.fin),statut:S(x.statut),note:S(x.note)})).slice(-50),
+  preuves:X(pr,{commits:A(pr.commits).map(S).filter(Boolean).slice(0,50),commit:S(pr.commit),verif:vf?X(vf,{date:N(vf.date),ok:st==='ok',statut:st,commit:S(vf.commit),base:S(vf.base),tete:S(vf.tete),auteur:S(vf.auteur),fichiers:N(vf.fichiers),attendus:N(vf.attendus),horsPerimetre:A(vf.horsPerimetre).map(S).slice(0,50),problemes:A(vf.problemes).map(S).slice(0,20)}):null}),
+  messages:A(o.messages).filter(objP).map(x=>X(x,{id:S(x.id)||uid(),de:S(x.de)||'moi',qui:S(x.qui),type:['instruction','reponse','rapport','question','a'].includes(x.type)?x.type:'reponse',texte:S(x.texte),date:N(x.date),resultat:QR.includes(x.resultat)?x.resultat:'',run:S(x.run)})).slice(-400),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)});
 }
-function nAsset(o,id){const t=o.test||{};return{id,nom:S(o.nom).slice(0,120)||'Asset',categorie:CATS.includes(o.categorie)?o.categorie:CATS[0],version:S(o.version),auteur:S(o.auteur),licence:S(o.licence),source:S(o.source),lien:/^https:\/\//.test(S(o.lien))?S(o.lien):'',media:/^medias\/[A-Za-z0-9_-]{1,64}\.(jpg|png)$/.test(S(o.media))?S(o.media):'',
-  triangles:Math.max(0,Math.round(N(o.triangles))),lods:S(o.lods),unity:S(o.unity),test:{resultat:QR.includes(t.resultat)?t.resultat:'',note:S(t.note),date:N(t.date)},projets:uniq(o.projets),tags:uniq(o.tags),statut:AST.some(s=>s.id===o.statut)?o.statut:'en_cours',description:S(o.description),tache:S(o.tache),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
-function nPc(o){o=o||{};return{date:N(o.date),machine:S(o.machine),outils:A(o.outils).filter(Boolean).map(t=>({nom:S(t.nom),ok:!!t.ok,detail:S(t.detail)})).slice(0,20)}}
+function nAsset(o,id){const t=objP(o.test)?o.test:{};return X(o,{id,nom:S(o.nom).slice(0,120)||'Asset',categorie:CATS.includes(o.categorie)?o.categorie:CATS[0],version:S(o.version),auteur:S(o.auteur),licence:S(o.licence),source:S(o.source),lien:/^https:\/\//.test(S(o.lien))?S(o.lien):'',media:/^medias\/[A-Za-z0-9_-]{1,64}\.(jpg|png)$/.test(S(o.media))?S(o.media):'',
+  triangles:Math.max(0,Math.round(N(o.triangles))),lods:S(o.lods),unity:S(o.unity),test:X(t,{resultat:QR.includes(t.resultat)?t.resultat:'',note:S(t.note),date:N(t.date)}),projets:uniq(o.projets),tags:uniq(o.tags),statut:AST.some(s=>s.id===o.statut)?o.statut:'en_cours',description:S(o.description),tache:S(o.tache),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)})}
+function nPc(o){o=objP(o)?o:{};return X(o,{date:N(o.date),machine:S(o.machine),outils:A(o.outils).filter(objP).map(t=>X(t,{nom:S(t.nom),ok:!!t.ok,detail:S(t.detail)})).slice(0,20)})}
 const NORM={jeux:nJeu,taches:nTache,agents:nAgent,missions:nMission,assets:nAsset};
 const COLS=['jeux','taches','agents','missions','assets'];
 const NOMCOL={jeux:'Jeu',taches:'Tâche',agents:'Agent',missions:'Mission',assets:'Asset',studio:'Réglages du studio'};
 /* ================= état ================= */
-let CFG=null, KEY=null, TOKEN='';
+let CFG=null, KEY=null, TOKEN='', TOKEN_JEUX='';
 const DB={studio:nStudio(null),pc:null,jeux:new Map(),taches:new Map(),agents:new Map(),missions:new Map(),assets:new Map()};
 /* sha : version connue sur GitHub ; base : dernière version commune (sert à fusionner champ par champ) */
 const META={sha:{},base:{},dirty:new Set(),del:new Map(),ver:{}};
@@ -194,7 +201,7 @@ const SY={st:'off',msg:'',at:0,run:false,again:false,timer:null};
 const R=()=>'/repos/'+encodeURIComponent(CFG.owner)+'/'+encodeURIComponent(CFG.repo);
 const encP=p=>p.split('/').map(encodeURIComponent).join('/');
 function erreur(code,st){const e=new Error(code);e.code=code;e.st=st;return e}
-const MSG={net:'Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule.',auth:'Clé GitHub refusée ou expirée : Réglages → « Changer la clé ».',perm:'La clé n’a pas le droit d’écrire dans le dépôt : sur GitHub, donnez-lui « Contents : Read and write » sur studio-pilotage.',norepo:'Dépôt introuvable : vérifiez son nom et que la clé y a bien accès.',rate:'GitHub limite les demandes : nouvel essai dans quelques minutes.',http:'GitHub a répondu une erreur inattendue : nouvel essai bientôt.',public:'Ce dépôt est PUBLIC : tout le monde pourrait lire vos données. Sur GitHub, rendez-le privé (Settings → Danger Zone → Change visibility).'};
+const MSG={net:'Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule.',auth:'Clé d’écriture GitHub refusée ou expirée : Réglages → GitHub → « Changer la clé d’écriture ».',perm:'La clé n’a pas le droit d’écrire dans le dépôt : sur GitHub, donnez-lui « Contents : Read and write » sur studio-pilotage.',norepo:'Dépôt introuvable : vérifiez son nom et que la clé y a bien accès.',rate:'GitHub limite les demandes : nouvel essai dans quelques minutes.',http:'GitHub a répondu une erreur inattendue : nouvel essai bientôt.',public:'Ce dépôt est PUBLIC : tout le monde pourrait lire vos données. Sur GitHub, rendez-le privé (Settings → Danger Zone → Change visibility).'};
 /* appel à l'API GitHub ; respecte « Retry-After » une fois en cas de limitation */
 async function api(path,opt,tok){
   opt=opt||{};
@@ -221,7 +228,13 @@ function merge3(base,loc,rem,locGagne){
   if(base!==undefined&&egal(rem,base))return loc;
   if(objPlat(loc)&&objPlat(rem)){
     const b=objPlat(base)?base:undefined,out={};
-    for(const k of new Set([...Object.keys(rem),...Object.keys(loc)])){const v=merge3(b?b[k]:undefined,loc[k],rem[k],locGagne);if(v!==undefined)out[k]=v}
+    const has=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+    for(const k of new Set([...Object.keys(rem),...Object.keys(loc)])){
+      const hB=has(b,k),hL=has(loc,k),hR=has(rem,k);
+      /* champ ajouté d'un seul côté (par exemple par l'orchestrateur) : toujours conservé */
+      if(!hB&&!hL){out[k]=rem[k];continue}
+      if(!hB&&!hR){out[k]=loc[k];continue}
+      const v=merge3(hB?b[k]:undefined,loc[k],rem[k],locGagne);if(v!==undefined)out[k]=v}
     return out;
   }
   const lI=listeIds(loc)||Array.isArray(loc)&&!loc.length,rI=listeIds(rem)||Array.isArray(rem)&&!rem.length;
@@ -334,12 +347,16 @@ async function sync(manuel){
 }
 function planSync(){clearTimeout(SY.timer);SY.timer=setTimeout(()=>sync(),1500)}
 /* ================= protocole écrit dans le dépôt de données (LISEZMOI-AGENTS.md) ================= */
-const PROTO_V=2;
-const PROTOCOLE=`# Studio de jeux — protocole v2 pour les agents et l'orchestrateur
+const PROTO_V=3;
+const PROTOCOLE=`# Studio de jeux — protocole v3 pour les agents et l'orchestrateur
 
 Ce dépôt (privé) contient les données de l'appli « Demandes de jeux ». Chaque élément est un fichier JSON.
 L'appli lit et écrit ces fichiers avec l'API GitHub ; l'orchestrateur et les agents (Claude, Codex, ChatGPT…) font de même,
-en respectant les règles ci-dessous. Version du protocole : ${PROTO_V}.
+en respectant les règles ci-dessous. Version du protocole : ${PROTO_V} (appli ${APPV}).
+
+Nouveautés de la v3 : chaque audit vise une tentative, une exécution et un commit précis (\`cible\`) ; statut \`obsolete\` ;
+champ \`lancement\` ; \`executions[].tentative\` ; vérification complète des pull requests (\`preuves.verif.statut\`) ;
+dossiers de périmètre stricts ; deux clés GitHub séparées ; les champs inconnus sont conservés.
 
 ## Fichiers
 
@@ -347,9 +364,9 @@ en respectant les règles ci-dessous. Version du protocole : ${PROTO_V}.
 |---|---|
 | \`studio.json\` | Réglages : \`gameDirector\` (id d'agent), \`autoAudit\`, \`quotas\` par moteur (\`claude\`, \`codex\`, \`chatgpt\` : \`jusqua\` AAAA-MM-JJ), \`modeles\` de projet |
 | \`jeux/<id>.json\` | Un jeu : \`nom\`, \`depot\` (« propriétaire/dépôt »), \`etape\`, \`gdd\` (Markdown), \`decisions\`, \`jalons\`, \`builds\`, \`sections\` |
-| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`section\`, \`etape\`, \`competence\`, \`dependDe\` (ids de tâches), \`debut\`, \`echeance\`, \`missions\` (ids, dans l'ordre), \`mission\` (mission en cours), \`qualite\` |
+| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`section\`, \`etape\`, \`competence\`, \`dependDe\` (ids de tâches), \`debut\`, \`echeance\`, \`missions\` (ids, dans l'ordre), \`mission\` (dernière mission), \`qualite\` |
 | \`agents/<id>.json\` | Un agent (rôle logique) : \`nom\`, \`type\` (moteur : claude, codex, chatgpt, humain, autre), \`role\`, \`competences\`, \`disponible\`, \`compteGithub\`, \`perimetre\` (\`jeux\`, \`dossiers\`, \`actions\`), \`consignes\` |
-| \`missions/<id>.json\` | L'exécution d'une tâche par un agent : \`type\` (\`production\` ou \`audit\`), \`tache\`, \`jeu\`, \`agent\`, \`statut\`, \`priorite\`, \`tentative\`, \`branche\`, \`pr\`, \`instructions\`, \`verrou\`, \`executions\`, \`messages\`, \`preuves\` |
+| \`missions/<id>.json\` | L'exécution d'une tâche par un agent : \`type\` (\`production\` ou \`audit\`), \`tache\`, \`jeu\`, \`agent\`, \`statut\`, \`lancement\`, \`priorite\`, \`tentative\`, \`branche\`, \`pr\`, \`cible\` (audit), \`instructions\`, \`verrou\`, \`executions\`, \`messages\`, \`preuves\` |
 | \`assets/<id>.json\` | Un élément de la bibliothèque commune : \`categorie\`, \`version\`, \`auteur\`, \`licence\`, \`source\`, \`triangles\`, \`lods\`, \`unity\`, \`test\`, \`projets\`, \`media\` |
 | \`medias/<id>.jpg\` | Capture d'un asset |
 | \`pc/etat.json\` | (écrit par l'orchestrateur) état de l'ordinateur de production |
@@ -358,42 +375,98 @@ Dates : \`maj\`, \`cree\`, \`date\`, \`debut\`/\`fin\` d'exécution et \`jusqua\
 \`echeance\`, \`debut\` d'une tâche et les dates de jalons sont au format \`AAAA-MM-JJ\`.
 Un élément avec \`supprime\` > 0 est dans la corbeille : l'ignorer.
 
+**Champs inconnus** : l'appli conserve tous les champs qu'elle ne connaît pas, à tous les niveaux (fichier, \`verrou\`,
+\`executions[]\`, \`messages[]\`, \`preuves\`, \`cible\`, \`qualite\`…). L'orchestrateur peut donc ajouter ses propres champs
+(par exemple \`"orch": {...}\`) ; ils ne seront ni effacés ni modifiés. Éviter seulement les noms \`__proto__\`, \`constructor\`, \`prototype\`.
+
 ## Valeurs possibles
 
 - Étape d'un jeu : \`demande\`, \`etude\`, \`validee\`, \`conception\`, \`dev\`, \`tests\`, \`publie\`
 - Étape d'une tâche : \`backlog\`, \`production\`, \`audit\`, \`validation\`, \`termine\`
-- Statut d'une mission : \`a_faire\` (préparée), \`prete\` (lancée : à exécuter), \`en_cours\`, \`pause\`, \`rapport\`, \`bloquee\`, \`validee\`, \`refusee\` (annulée)
+- Statut d'une mission :
+  - \`a_faire\` : **à lancer**. Préparée, jamais exécutée, ou à relancer à la main. L'orchestrateur ne la prend PAS.
+  - \`prete\` : **en file**. L'humain l'a lancée pour l'orchestrateur (\`lancement = "orchestrateur"\`) : à exécuter.
+  - \`en_cours\` : une exécution a **réellement** commencé (verrou posé par l'orchestrateur, ou consignes envoyées à la main).
+  - \`pause\`, \`rapport\` (rapport reçu), \`bloquee\`, \`validee\`, \`refusee\` (annulée), \`obsolete\` (audit périmé : le travail a changé).
+- \`lancement\` : \`""\` (jamais lancée), \`"orchestrateur"\`, \`"manuel"\` (consignes copiées et envoyées par l'humain).
 - Résultat : \`PASS\`, \`FAIL\`, \`BLOCKED\`
 - Actions de périmètre : ${ACTIONS.map(a=>'`'+a.id+'` ('+a.nom.toLowerCase()+')').join(', ')}
-- Type de message : \`instruction\`, \`reponse\`, \`question\`, \`rapport\`
+- Type de message : \`instruction\`, \`reponse\`, \`question\`, \`rapport\`, \`a\` (journal de l'appli)
 
 ## Circuit imposé d'une tâche
 
-1. **Production** : une mission \`production\` est confiée à un agent qui a la compétence demandée et le jeu dans son périmètre. Une tâche dont une dépendance (\`dependDe\`) n'est pas \`termine\` ne doit pas être exécutée.
-2. **Rapport du producteur** : l'agent ajoute un message \`rapport\` avec \`resultat\`.
-3. **Audit indépendant** : si le rapport est PASS, la tâche passe en \`audit\` et une mission \`audit\` est confiée à un **autre** agent que le producteur (de préférence le Game Director).
-4. **Contrôle qualité PASS** : si l'audit est PASS, la tâche passe en \`validation\` avec \`qualite.resultat = "PASS"\`, \`qualite.source = "audit"\`. Si l'audit est FAIL, la tâche revient en \`production\` et la mission de production est relancée (\`tentative\` + 1).
-5. **Validation humaine** puis **Terminé** : réservées à l'humain, dans l'appli. Un agent ne met jamais une tâche à \`termine\` ni une mission à \`validee\`.
+1. **Production** : une mission \`production\` est confiée à un agent qui a la compétence demandée et le jeu dans son périmètre.
+   Une tâche est **bloquée** tant qu'une de ses dépendances (\`dependDe\`) n'est pas \`termine\`, **y compris** si cette dépendance
+   est dans la corbeille (\`supprime\` > 0) sans être terminée, ou si son fichier est introuvable. Ne pas l'exécuter.
+2. **Rapport du producteur** : l'agent ajoute un message \`rapport\` avec \`resultat\` et \`run\`, et indique le commit livré
+   (\`preuves.commit\` : sha du dernier commit de la pull request ; \`preuves.commits\` : tous les sha).
+3. **Audit indépendant** : si le rapport est PASS, la tâche passe en \`audit\` et **une seule** mission \`audit\` active est confiée
+   à un **autre** agent que le producteur. Elle porte \`cible\` = le travail audité :
+   \`{"mission": "<id production>", "tentative": <n>, "run": "<run du rapport>", "commit": "<sha>", "pr": "<lien>", "branche": "<branche>"}\`.
+   Si le commit de la pull request n'est plus \`cible.commit\`, l'auditeur s'arrête et répond BLOCKED.
+4. **Contrôle qualité PASS** : si l'audit est PASS **et que sa \`cible\` correspond encore exactement** à la production actuelle
+   (même mission, même tentative, même run, même commit, même pull request, même branche), la tâche passe en \`validation\` avec
+   \`qualite\` = \`{"resultat": "PASS", "source": "audit", "mission": "<id audit>", "tentative", "run", "commit"}\`.
+   Si l'audit est FAIL, la tâche revient en \`production\`, l'audit passe à \`validee\` et la production est relancée (voir plus bas).
+5. **Validation humaine** puis **Terminé** : réservées à l'humain, dans l'appli. Refusées si l'audit n'est plus valable ou si la
+   vérification de la pull request n'est pas \`ok\`. Un agent ne met jamais une tâche à \`termine\` ni une mission à \`validee\`.
+
+### Invalidation des audits
+
+Dès que le travail audité change, tout audit actif dont la \`cible\` ne correspond plus passe en \`obsolete\` et le contrôle qualité
+est annulé. Cela arrive quand : un nouveau rapport du producteur arrive, une correction est demandée, la tâche est renvoyée en
+production, la mission de production est annulée, son lien de pull request ou sa branche est modifié, ou la vérification de la pull
+request trouve un nouveau commit. Un rapport d'audit reçu pour une \`cible\` périmée est enregistré mais ne fait pas avancer la tâche.
+Les audits créés avant la v3 n'ont pas de \`cible\` : ils ne peuvent plus servir à valider une tâche ; un nouvel audit est nécessaire.
+
+### Remise en file après un audit FAIL (ou une correction)
+
+La mission de production reçoit \`tentative\` + 1, \`resultat = ""\`, \`verrou = null\`, \`preuves.commit = ""\`, un message \`instruction\`
+avec la correction, et son exécution en cours éventuelle est close (\`interrompue\`). Son statut devient :
+- \`prete\` si \`lancement = "orchestrateur"\` : l'orchestrateur la reprend lui-même ;
+- \`a_faire\` sinon : l'humain doit renvoyer les consignes. Elle n'est **jamais** remise directement \`en_cours\`.
 
 ## Exécuter une mission (orchestrateur)
 
-1. Ne prendre que les missions \`statut = "prete"\`, dont l'agent est disponible (\`disponible\`, pas de quota épuisé pour son moteur dans \`studio.json\`).
+1. Ne prendre que les missions \`statut = "prete"\` dont l'agent est disponible (\`disponible\`, pas de quota épuisé pour son moteur dans
+   \`studio.json\`) et, pour une production, dont la tâche n'est pas bloquée par ses dépendances ; pour un audit, dont la \`cible\` correspond.
 2. **Verrouiller** avant d'exécuter : lire le fichier (et son \`sha\`), vérifier que \`verrou\` est vide ou expiré, puis écrire
    \`"verrou": {"par": "<id agent>", "run": "<identifiant unique d'exécution>", "jusqua": <ms>}\`, \`"statut": "en_cours"\`
-   et ajouter à \`executions\` \`{"id": "<run>", "run": "<run>", "agent": "<id agent>", "debut": <ms>, "statut": "en_cours"}\`,
+   et ajouter à \`executions\` \`{"id": "<run>", "run": "<run>", "agent": "<id agent>", "tentative": <tentative>, "debut": <ms>, "statut": "en_cours"}\`,
    en envoyant le \`sha\` lu. Si GitHub répond 409 ou 422, un autre exécutant a pris la mission : abandonner, ne rien exécuter.
 3. Prolonger \`verrou.jusqua\` pendant l'exécution (toutes les 5 minutes par exemple). Un même \`run\` ne s'exécute qu'une fois.
-4. Si le statut devient \`pause\` ou \`refusee\` dans l'appli : arrêter l'exécution, libérer le verrou, noter \`statut\` de l'exécution à \`interrompue\`.
+4. Si le statut devient \`pause\`, \`refusee\` ou \`obsolete\` dans l'appli, ou si \`tentative\` a changé : arrêter, libérer le verrou,
+   noter l'exécution \`interrompue\`.
 5. En finissant : ajouter un message \`{"id": "<unique>", "de": "<id agent>", "type": "rapport", "texte": "...", "resultat": "PASS|FAIL|BLOCKED", "date": <ms>, "run": "<run>"}\`,
-   mettre \`statut\` à \`rapport\` (\`bloquee\` si BLOCKED), \`resultat\`, \`pr\` (lien de la pull request), \`preuves.commits\` (sha),
-   compléter l'exécution (\`fin\`, \`statut\` : \`terminee\` ou \`erreur\`, \`note\`) et vider \`verrou\` (\`null\`).
+   mettre \`statut\` à \`rapport\` (\`bloquee\` si BLOCKED), \`resultat\`, \`pr\`, \`preuves.commit\` et \`preuves.commits\`,
+   compléter l'exécution (\`fin\`, \`statut\` : \`terminee\`, \`bloquee\` ou \`erreur\`, \`note\`) et vider \`verrou\` (\`null\`).
 6. Pour une question à l'humain : message \`type: "question"\` ; l'appli l'affiche dans « Mes validations ».
 
-## Sécurité
+## Vérification d'une pull request (\`preuves.verif\`)
 
-- Chaque agent ou orchestrateur utilise **sa propre clé GitHub**, limitée aux dépôts nécessaires ; \`compteGithub\` de l'agent indique le compte qui signe ses commits et pull requests. L'appli compare l'auteur de la pull request à ce compte.
-- Respecter \`perimetre\` : jeux autorisés (\`"*"\` = tous), dossiers autorisés (préfixes de chemins), actions autorisées. L'appli vérifie les fichiers modifiés par la pull request et signale tout fichier hors périmètre.
-- Ne jamais écrire directement dans la branche principale d'un jeu : travailler dans \`branche\` et ouvrir une pull request. Protéger la branche principale sur GitHub (Settings → Branches → « Require a pull request before merging »).
+L'appli lit la pull request et **toutes** les pages de sa liste de fichiers (100 par page) et compare leur nombre à \`changed_files\`.
+\`statut\` vaut \`ok\` (tout est conforme), \`probleme\` (fichier hors périmètre, mauvais auteur, mauvaise branche…) ou \`incomplet\`
+(liste partielle, erreur ou limite de GitHub : au-delà de 3000 fichiers, GitHub ne donne pas la liste complète). La validation d'une
+tâche est refusée tant que \`statut\` n'est pas \`ok\` pour le commit actuel. Autres champs : \`commit\`, \`fichiers\`, \`attendus\`,
+\`horsPerimetre\`, \`problemes\`, \`tete\`, \`base\`, \`auteur\`, \`date\`.
+
+## Périmètre des dossiers
+
+Un dossier autorisé couvre ce dossier et ses sous-dossiers **uniquement** : \`Assets/Scripts\` autorise \`Assets/Scripts/Menu.cs\` et
+\`Assets/Scripts/UI/Bouton.cs\`, mais **pas** \`Assets/ScriptsOld/x.cs\` ni \`Assets/Scripts.cs\`. Les chemins sont comparés après
+normalisation (\`\\\` → \`/\`, sans \`./\` ni \`/\` au début, avec \`/\` final). Un chemin contenant \`..\` est toujours refusé.
+Pour un fichier renommé, l'ancien chemin (\`previous_filename\`) doit aussi être dans le périmètre.
+
+## Sécurité et clés GitHub
+
+- L'appli utilise **deux clés séparées** : une **clé d'écriture** limitée au seul dépôt de données (\`Contents : Read and write\`),
+  et une **clé de lecture des jeux** limitée aux dépôts des jeux (\`Contents\` et \`Pull requests\` en \`Read-only\`). Elle ne lit jamais
+  un dépôt de jeu avec la clé d'écriture. « Réglages → Vérifier la séparation des droits » contrôle que chaque clé ne voit que ses dépôts.
+- Chaque agent ou orchestrateur utilise **sa propre clé GitHub**, limitée aux dépôts nécessaires ; \`compteGithub\` de l'agent indique
+  le compte qui signe ses commits et pull requests. L'appli compare l'auteur de la pull request à ce compte.
+- Respecter \`perimetre\` : jeux autorisés (\`"*"\` = tous), dossiers autorisés (voir ci-dessus), actions autorisées.
+- Ne jamais écrire directement dans la branche principale d'un jeu : travailler dans \`branche\` et ouvrir une pull request. Protéger la
+  branche principale sur GitHub (Settings → Branches → « Require a pull request before merging »).
 - Ne jamais supprimer de fichier, de champ inconnu ni de message existant. Toujours mettre \`maj\` à l'heure actuelle (ms).
 - Toujours écrire avec le \`sha\` lu juste avant ; en cas de conflit, relire, refaire la modification sur la version à jour, puis réessayer.
 - Limiter le débit : une seule écriture à la fois par fichier, 3 requêtes simultanées au plus, respecter l'en-tête \`Retry-After\` de GitHub.
@@ -474,19 +547,54 @@ function modeleDepuisJeu(j,nom){
   const m=nModele({id:uid(),nom,sections:j.sections,taches:ts.map(t=>({s:t.section,t:t.titre,c:t.competence,d:t.dependDe.map(d=>idx.get(d)).filter(n=>n!==undefined)}))});
   DB.studio.modeles.push(m);marquer('studio');return m;
 }
-/* dépendances entre tâches */
-const depsNonFinies=t=>t.dependDe.map(id=>vivant('taches',id)).filter(d=>d&&d.etape!=='termine');
+/* dépendances : une dépendance non terminée bloque, y compris si elle a été supprimée ou est introuvable */
+function depsBloquantes(t){return t.dependDe.map(id=>{const d=DB.taches.get(id);if(!d)return{id,titre:'tâche introuvable ('+id+')',raison:'introuvable'};if(d.etape==='termine')return null;return{id,titre:d.titre,raison:d.supprime?'supprimée':''}}).filter(Boolean)}
+const depsNonFinies=depsBloquantes;
+const depsCassees=t=>depsBloquantes(t).filter(x=>x.raison);
+const texteDeps=d=>d.map(x=>'« '+x.titre+' »'+(x.raison==='supprimée'?' (supprimée sans être terminée : restaurez-la ou retirez la dépendance)':x.raison==='introuvable'?' (retirez cette dépendance)':'')).join(', ');
 function creeCycle(t,depId){const vus=new Set(),pile=[depId];while(pile.length){const x=pile.pop();if(x===t.id)return true;if(vus.has(x))continue;vus.add(x);const d=DB.taches.get(x);if(d)pile.push(...d.dependDe)}return false}
-const prodCourante=t=>missionsDe(t.id).filter(m=>m.type==='production'&&m.statut!=='refusee').pop()||null;
-const auditCourant=t=>missionsDe(t.id).filter(m=>m.type==='audit'&&m.statut!=='refusee').pop()||null;
+/* production et audits : chaque audit vise une tentative, une exécution et un commit précis */
+const prodCourante=t=>missionsDe(t.id).filter(m=>m.type==='production'&&!['refusee','obsolete'].includes(m.statut)).pop()||null;
+const auditsDe=t=>missionsDe(t.id).filter(m=>m.type==='audit');
+function runCourant(p){if(!p)return '';const ex=[...p.executions].reverse().find(x=>x.run&&(!x.tentative||x.tentative===p.tentative));if(ex)return ex.run;const r=[...p.messages].reverse().find(x=>x.type==='rapport'&&x.run);return r?r.run:''}
+const cibleDe=p=>({mission:p.id,tentative:p.tentative,run:runCourant(p),commit:p.preuves.commit,pr:p.pr,branche:p.branche});
+function correspond(a,p){const c=a&&a.cible;if(!c||!p)return false;return c.mission===p.id&&c.tentative===p.tentative&&S(c.run)===S(runCourant(p))&&S(c.commit)===S(p.preuves.commit)&&S(c.pr)===S(p.pr)&&S(c.branche)===S(p.branche)}
+const auditActif=t=>{const p=prodCourante(t);return auditsDe(t).find(a=>ACTIVES.includes(a.statut)&&!(a.statut==='rapport'&&a.resultat==='PASS')&&correspond(a,p))||null};
+const auditCourant=t=>{const p=prodCourante(t);return auditsDe(t).filter(a=>!['obsolete','refusee'].includes(a.statut)&&correspond(a,p)).pop()||null};
+function auditValide(t){
+  const p=prodCourante(t),q=t.qualite;if(!p||q.resultat!=='PASS'||q.source!=='audit'||!q.mission)return false;
+  const a=DB.missions.get(q.mission);if(!a||a.supprime||a.statut==='obsolete'||a.agent===p.agent||a.resultat!=='PASS')return false;
+  return correspond(a,p)&&q.tentative===p.tentative&&S(q.commit)===S(p.preuves.commit)&&S(q.run)===S(runCourant(p));
+}
+function preuveBloquante(p){const v=p&&p.preuves.verif;if(!v)return '';if(v.commit&&S(v.commit)!==S(p.preuves.commit))return '';return v.statut==='ok'?'':v.statut==='incomplet'?'La vérification de la pull request est incomplète (fichiers non récupérés en entier ou erreur GitHub) : relancez « Vérifier la pull request ».':'La vérification de la pull request a trouvé des problèmes : voir les preuves de la mission.'}
+/* tout audit qui ne vise plus la tentative actuelle devient périmé ; un contrôle qualité qui n'est plus valable est annulé */
+function invaliderAudits(t,raison,L){
+  const p=prodCourante(t);let n=0;
+  for(const a of auditsDe(t))if(ACTIVES.includes(a.statut)&&!correspond(a,p)){if(L)L.garder('missions',a);a.statut='obsolete';a.verrou=null;msgMission(a,'a','Audit périmé : '+raison);marquer('missions',a.id);n++}
+  if(t.qualite.source==='audit'&&t.qualite.resultat&&!auditValide(t)&&t.etape!=='termine'){if(L)L.garder('taches',t);t.qualite=nQ(null);if(t.etape==='validation')t.etape=p&&p.resultat==='PASS'&&p.statut==='rapport'?'audit':'production';noter(t,'Contrôle qualité annulé : '+raison);marquer('taches',t.id);n++}
+  return n;
+}
+/* remise en file d'une mission : elle n'est PAS « en cours » tant qu'une exécution n'a pas réellement commencé */
+function relancer(m,texte,L){
+  if(L)L.garder('missions',m);
+  const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}
+  m.tentative++;m.resultat='';m.verrou=null;if(m.type==='production')m.preuves.commit='';
+  m.statut=m.lancement==='orchestrateur'?'prete':'a_faire';
+  msgMission(m,'instruction',texte);msgMission(m,'a','Tentative '+m.tentative+' : '+(m.statut==='prete'?'remise en file pour l’orchestrateur':'à relancer (consignes à renvoyer)'));
+  marquer('missions',m.id);
+}
 /* circuit imposé : production → rapport du producteur → audit indépendant → contrôle qualité PASS → validation humaine → terminé */
 function peutAller(t,e){
   if(e===t.etape)return '';
   if(e==='backlog')return '';
-  if(e==='production'){const d=depsNonFinies(t);return d.length?'Cette tâche attend la fin de : '+d.map(x=>'« '+x.titre+' »').join(', ')+'.':''}
+  if(e==='production'){const d=depsBloquantes(t);return d.length?'Cette tâche attend : '+texteDeps(d)+'.':''}
   if(e==='audit'){const p=prodCourante(t);return p&&p.resultat==='PASS'&&['rapport','validee'].includes(p.statut)?'':'Il manque le rapport PASS du producteur : confiez d’abord la tâche à un agent et enregistrez son rapport.'}
-  if(e==='validation')return t.qualite.resultat==='PASS'&&t.qualite.source==='audit'?'':'Il manque l’audit indépendant PASS (par un autre agent que le producteur).';
-  if(e==='termine')return t.etape==='validation'&&t.qualite.resultat==='PASS'&&t.qualite.source==='audit'?'':'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.';
+  if(e==='validation')return auditValide(t)?'':'Il manque un audit indépendant PASS de la tentative actuelle (même exécution, même commit, par un autre agent que le producteur).';
+  if(e==='termine'){
+    if(t.etape!=='validation')return 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.';
+    if(!auditValide(t))return 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.';
+    return preuveBloquante(prodCourante(t));
+  }
   return '';
 }
 function changerEtapeJeu(j,e,ordre){
@@ -524,9 +632,9 @@ function choisirAgent(t,type,exclure){
   return c[0]||null;
 }
 function creerMission(t,a,mode,type){
-  const id=uid(),j=vivant('jeux',t.jeu),prod=type==='audit'?prodCourante(t):null;
-  const m=nMission({id,type,tache:t.id,jeu:t.jeu,agent:a.id,titre:(type==='audit'?'Audit : ':'')+t.titre,statut:'a_faire',mode,priorite:t.priorite,branche:type==='audit'?(prod?prod.branche:''):'mission/'+id+'-'+slug(t.titre),pr:type==='audit'&&prod?prod.pr:'',cree:Date.now(),messages:[]},id);
-  msgMission(m,'a',(type==='audit'?'Audit confié à ':'Mission confiée à ')+a.nom+(mode==='auto'?' (attribution automatique)':''));
+  const id=uid(),p=type==='audit'?prodCourante(t):null;
+  const m=nMission({id,type,tache:t.id,jeu:t.jeu,agent:a.id,titre:(type==='audit'?'Audit'+(p?' (tentative '+p.tentative+')':'')+' : ':'')+t.titre,statut:'a_faire',mode,priorite:t.priorite,cible:p?cibleDe(p):null,branche:type==='audit'?(p?p.branche:''):'mission/'+id+'-'+slug(t.titre),pr:type==='audit'&&p?p.pr:'',cree:Date.now(),messages:[]},id);
+  msgMission(m,'a',(type==='audit'?'Audit confié à ':'Mission confiée à ')+a.nom+(mode==='auto'?' (attribution automatique)':'')+(p?' · vise la tentative '+p.tentative+(m.cible.run?', exécution '+m.cible.run:'')+(m.cible.commit?', commit '+m.cible.commit.slice(0,10):''):''));
   DB.missions.set(id,m);marquer('missions',id);
   t.missions=uniq([...t.missions,id]);t.mission=id;t.attente='';
   if(type!=='audit'){t.responsable=a.id;if(t.etape==='backlog')t.etape='production'}
@@ -536,14 +644,21 @@ function creerMission(t,a,mode,type){
 function attribuer(t,aid,mode,type,L){
   const a=vivant('agents',aid);if(!a)return 'Choisissez un agent.';
   if(!autorise(a,t.jeu))return 'Ce jeu n’est pas dans le périmètre de '+a.nom+' (page Agents → '+a.nom+' → Périmètre).';
-  if(type==='audit'){const p=prodCourante(t);if(p&&p.agent===a.id)return 'L’audit doit être fait par un autre agent que le producteur ('+a.nom+').';if(peutAller(t,'audit')&&t.etape!=='audit')return peutAller(t,'audit')}
-  else{const d=depsNonFinies(t);if(d.length)return 'Cette tâche attend la fin de : '+d.map(x=>'« '+x.titre+' »').join(', ')+'.';const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))return 'Une mission de production est déjà en cours pour cette tâche.'}
+  if(type==='audit'){
+    const p=prodCourante(t);
+    if(t.etape!=='audit'&&peutAller(t,'audit'))return peutAller(t,'audit');
+    if(!p||p.resultat!=='PASS')return 'Il faut d’abord un rapport PASS du producteur.';
+    if(p.agent===a.id)return 'L’audit doit être fait par un autre agent que le producteur ('+a.nom+').';
+    const act=auditActif(t);if(act)return 'Un audit est déjà en cours pour la tentative '+p.tentative+' ('+agentNom(act.agent)+') : un seul audit actif par tentative.';
+    if(auditValide(t))return 'Cette tentative a déjà un audit PASS valable.';
+  }else{const d=depsBloquantes(t);if(d.length)return 'Cette tâche attend : '+texteDeps(d)+'.';const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))return 'Une mission de production est déjà en cours pour cette tâche.'}
   const own=!L;L=L||lot();L.garder('taches',t);const m=creerMission(t,a,mode,type);L.neuf('missions',m.id);
   if(own){rendre();majTiroir(true);toast((type==='audit'?'Audit confié à ':'Mission créée pour ')+a.nom+(t.competence&&!a.competences.includes(t.competence)&&type!=='audit'?' (attention : compétence « '+t.competence+' » absente)':''),()=>L.annuler())}
   return m;
 }
 function lancerAudit(t,mode,L){
-  const p=prodCourante(t),a=choisirAgent(t,'audit',p?p.agent:'');
+  const p=prodCourante(t);if(auditActif(t))return 'Un audit est déjà en cours pour cette tentative.';if(auditValide(t))return 'Cette tentative a déjà un audit PASS valable.';
+  const a=choisirAgent(t,'audit',p?p.agent:'');
   if(!a){if(t.attente!=='audit'){t.attente='audit';noter(t,'Audit impossible : aucun autre agent disponible et autorisé');marquer('taches',t.id)}return null}
   return attribuer(t,a.id,mode,'audit',L);
 }
@@ -552,26 +667,26 @@ function attributionAuto(liste){
   for(const t of liste){
     const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))continue;
     L.garder('taches',t);
-    if(depsNonFinies(t).length){if(t.attente&&t.attente!=='audit'){t.attente='';marquer('taches',t.id)}dep++;continue}
+    if(depsBloquantes(t).length){if(t.attente&&t.attente!=='audit'){t.attente='';marquer('taches',t.id)}dep++;continue}
     const a=choisirAgent(t,'production');
     if(!a){const msg='Aucun agent disponible avec la compétence « '+(t.competence||'demandée')+' »';if(t.attente!==msg){t.attente=msg;noter(t,msg+' : signalé au Game Director');marquer('taches',t.id)}att++;continue}
     const m=attribuer(t,a.id,'auto','production',L);if(typeof m!=='string')n++;
   }
   rendre(true);majTiroir(true);
   if(!n&&!att&&!dep){toast('Rien à attribuer.');return}
-  toast((n?pl(n,'mission créée','missions créées'):'Aucune mission créée')+(dep?' · '+dep+' attend'+(dep>1?'ent':'')+' la fin d’autres tâches':'')+(att?' · '+att+' sans agent compétent (voir Mes validations)':''),n?()=>L.annuler():null);
+  toast((n?pl(n,'mission créée','missions créées'):'Aucune mission créée')+(dep?' · '+dep+' attend'+(dep>1?'ent':'')+' d’autres tâches':'')+(att?' · '+att+' sans agent compétent (voir Mes validations)':''),n?()=>L.annuler():null);
 }
 function consignes(m){
   const t=vivant('taches',m.tache)||DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),acts=a?a.perimetre.actions:[];
   const L=['# '+(m.type==='audit'?'Audit':'Mission')+' '+m.id+(m.tentative>1?' (tentative '+m.tentative+')':'')+' — '+m.titre,''];
   L.push('Jeu : '+(j?j.nom:'?')+(j&&j.depot?' (dépôt GitHub : '+j.depot+')':''));
-  if(m.type==='audit'){const p=t&&prodCourante(t);L.push('Tu es l’auditeur indépendant : tu vérifies le travail de '+(p?agentNom(p.agent):'un autre agent')+', tu ne le refais pas.');if(m.pr)L.push('Pull request à vérifier : '+m.pr);if(m.branche)L.push('Branche à vérifier : '+m.branche);const rp=p&&[...p.messages].reverse().find(x=>x.type==='rapport');if(rp)L.push('','## Rapport du producteur ('+rp.resultat+')',rp.texte)}
+  if(m.type==='audit'){const p=t&&prodCourante(t),c=m.cible||{};L.push('Tu es l’auditeur indépendant : tu vérifies le travail de '+(p?agentNom(p.agent):'un autre agent')+', tu ne le refais pas.');L.push('Travail audité : mission '+(c.mission||'?')+', tentative '+(c.tentative||'?')+(c.run?', exécution '+c.run:'')+(c.commit?', commit '+c.commit:'')+'.');if(c.pr)L.push('Pull request à vérifier : '+c.pr);if(m.branche)L.push('Branche à vérifier : '+m.branche);L.push('Si le commit de la pull request n’est plus '+(c.commit||'celui indiqué')+', arrête-toi et réponds BLOCKED : le travail a changé.');const rp=p&&[...p.messages].reverse().find(x=>x.type==='rapport');if(rp)L.push('','## Rapport du producteur ('+rp.resultat+')',rp.texte)}
   else if(m.branche)L.push('Branche de travail : '+m.branche+' (à créer à partir de la branche principale ; ne jamais écrire directement dans la branche principale)');
   if(a)L.push('Ton rôle : '+(a.role||a.nom));
   if(a&&a.consignes.trim())L.push('','## Consignes permanentes',a.consignes.trim());
   L.push('','## Périmètre autorisé','Actions permises : '+(ACTIONS.filter(x=>acts.includes(x.id)).map(x=>x.nom.toLowerCase()).join(', ')||'aucune'));
   const interdit=ACTIONS.filter(x=>!acts.includes(x.id));if(interdit.length)L.push('Interdit : '+interdit.map(x=>x.nom.toLowerCase()).join(', '));
-  if(a&&a.perimetre.dossiers.length)L.push('Dossiers où tu peux travailler : '+a.perimetre.dossiers.join(', ')+'. Ne modifie rien en dehors.');
+  if(a&&a.perimetre.dossiers.length)L.push('Dossiers où tu peux travailler (et leurs sous-dossiers uniquement) : '+a.perimetre.dossiers.map(normDossier).join(', ')+'. Ne modifie rien en dehors.');
   if(t){L.push('','## Tâche',t.titre);if(t.description.trim())L.push(t.description.trim());if(t.sousTaches.length){L.push('','Étapes :');t.sousTaches.forEach(s=>L.push('- ['+(s.ok?'x':' ')+'] '+s.t))}}
   if(m.instructions.trim())L.push('','## Instructions',m.instructions.trim());
   const corr=m.messages.filter(x=>x.de==='moi'&&x.type==='instruction');if(corr.length)L.push('','## Corrections et précisions demandées',...corr.map(x=>'- '+x.texte));
@@ -580,26 +695,37 @@ function consignes(m){
   L.push('','## Rapport attendu','Termine ta réponse par ce rapport :','RÉSULTAT : PASS, FAIL ou BLOCKED',m.type==='audit'?'CE QUI A ÉTÉ VÉRIFIÉ : …':'CE QUI A ÉTÉ FAIT : …','COMMITS / PULL REQUEST : …','PROBLÈMES OU QUESTIONS : …');
   return L.join('\n');
 }
-function msgMission(m,type,texte,de,res){m.messages.push({id:uid(),de:de||'moi',qui:(de||'moi')==='moi'?monNom():'',type,texte,date:Date.now(),resultat:res||'',run:''})}
+function msgMission(m,type,texte,de,res,run){m.messages.push({id:uid(),de:de||'moi',qui:(de||'moi')==='moi'?monNom():'',type,texte,date:Date.now(),resultat:res||'',run:run||''})}
+/* exécution réelle : celle de l'orchestrateur (verrou) ou un envoi à la main ; sinon on en crée une pour tracer le rapport */
+function executionPour(m){
+  let ex=[...m.executions].reverse().find(x=>x.statut==='en_cours'&&(!x.tentative||x.tentative===m.tentative)&&(!m.verrou||!m.verrou.run||x.run===m.verrou.run));
+  if(!ex&&m.verrou&&m.verrou.run)ex=[...m.executions].reverse().find(x=>x.run===m.verrou.run);
+  if(!ex){const run='manuel-'+uid();ex={id:run,run,agent:m.agent,tentative:m.tentative,debut:Date.now(),fin:0,statut:'en_cours',note:'rapport enregistré à la main'};m.executions.push(ex)}
+  if(!ex.tentative)ex.tentative=m.tentative;
+  return ex;
+}
 /* rapport d'un agent : fait avancer la tâche selon le circuit */
 function rapport(m,texte,res){
   const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);
-  msgMission(m,'rapport',texte,m.agent,res);m.resultat=res;m.statut=res==='BLOCKED'?'bloquee':'rapport';m.verrou=null;
+  if(t&&m.type==='audit'&&!correspond(m,prodCourante(t))){m.statut='obsolete';msgMission(m,'rapport',texte,m.agent,res);msgMission(m,'a','Rapport reçu pour un travail qui a changé depuis : audit périmé, la tâche n’avance pas.');marquer('missions',m.id);rendre();majTiroir(true);toast('Audit périmé : le travail a changé depuis (autre tentative, exécution ou commit). La tâche n’avance pas.',()=>L.annuler());return}
+  const ex=executionPour(m);ex.fin=Date.now();ex.statut=res==='BLOCKED'?'bloquee':'terminee';
+  msgMission(m,'rapport',texte,m.agent,res,ex.run);m.resultat=res;m.statut=res==='BLOCKED'?'bloquee':'rapport';m.verrou=null;
   const pr=(/(https:\/\/github\.com\/[^\s)]+\/pull\/\d+)/.exec(texte)||[])[1];if(pr&&!m.pr)m.pr=pr;
-  const cm=texte.match(/\b[0-9a-f]{7,40}\b/g);if(cm)m.preuves.commits=uniq([...m.preuves.commits,...cm.filter(x=>/[a-f]/.test(x)&&/\d/.test(x))]);
+  const cm=(texte.match(/\b[0-9a-f]{7,40}\b/g)||[]).filter(x=>/[a-f]/.test(x)&&/\d/.test(x));if(cm.length){m.preuves.commits=uniq([...m.preuves.commits,...cm]);if(m.type==='production')m.preuves.commit=cm[cm.length-1]}
   marquer('missions',m.id);let suite='';
-  if(t){
-    if(m.type==='production'){
-      noter(t,'Rapport de '+agentNom(m.agent)+' : '+res);
-      if(res==='PASS'){if(['backlog','production'].includes(t.etape))t.etape='audit';t.qualite=nQ(null);
-        if(DB.studio.autoAudit){const a=lancerAudit(t,'auto',L);suite=a&&typeof a!=='string'?' · audit confié à '+agentNom(a.agent):' · aucun auditeur disponible'}}
-      else if(res==='FAIL')t.etape='production';
-    }else{
-      t.qualite={resultat:res,note:'Audit de '+agentNom(m.agent),date:Date.now(),par:m.agent,source:'audit'};
-      noter(t,'Audit de '+agentNom(m.agent)+' : '+res);
-      if(res==='PASS'){t.etape='validation';suite=' · la tâche attend votre validation'}
-      else if(res==='FAIL'){t.etape='production';m.statut='validee';msgMission(m,'a','Audit pris en compte : correction relancée');const p=prodCourante(t);if(p){L.garder('missions',p);p.statut='en_cours';p.tentative++;p.resultat='';msgMission(p,'instruction','Correction demandée après l’audit de '+agentNom(m.agent)+' : '+texte.slice(0,1500));marquer('missions',p.id);suite=' · correction relancée pour '+agentNom(p.agent)}}
-    }
+  if(t&&m.type==='audit'){
+    const p=prodCourante(t),c=m.cible;
+    t.qualite=nQ({resultat:res,note:'Audit de '+agentNom(m.agent),date:Date.now(),par:m.agent,source:'audit',mission:m.id,tentative:c.tentative,run:c.run,commit:c.commit});
+    noter(t,'Audit de '+agentNom(m.agent)+' (tentative '+c.tentative+') : '+res);
+    if(res==='PASS'){t.etape='validation';suite=' · la tâche attend votre validation'}
+    else if(res==='FAIL'){t.etape='production';m.statut='validee';msgMission(m,'a','Audit pris en compte : correction relancée');if(p){relancer(p,'Correction demandée après l’audit de '+agentNom(m.agent)+' : '+texte.slice(0,1500),L);suite=' · '+agentNom(p.agent)+' : tentative '+p.tentative+(p.statut==='prete'?' remise en file':' à relancer')}}
+    marquer('missions',m.id);marquer('taches',t.id);
+  }else if(t){
+    noter(t,'Rapport de '+agentNom(m.agent)+' (tentative '+m.tentative+') : '+res);
+    invaliderAudits(t,'nouveau rapport du producteur',L);
+    if(res==='PASS'){if(['backlog','production'].includes(t.etape))t.etape='audit';t.qualite=nQ(null);
+      if(DB.studio.autoAudit&&!auditActif(t)){const a=lancerAudit(t,'auto',L);suite=a&&typeof a!=='string'?' · audit confié à '+agentNom(a.agent):' · aucun auditeur disponible'}}
+    else if(res==='FAIL')t.etape='production';
     marquer('taches',t.id);
   }
   rendre();majTiroir(true);toast('Rapport enregistré : '+res+suite,()=>L.annuler());
@@ -607,36 +733,40 @@ function rapport(m,texte,res){
 /* commandes d'une mission */
 function commande(m,act,texte){
   const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);let msg='';
-  if(act==='lancer'){m.statut='prete';msgMission(m,'a','Mission lancée : l’orchestrateur peut l’exécuter');msg='Mission lancée'}
-  else if(act==='envoyee'){m.statut='en_cours';msgMission(m,'a','Consignes envoyées à la main à '+agentNom(m.agent));msg='Mission en cours'}
+  if(act==='lancer'){m.statut='prete';m.lancement='orchestrateur';msgMission(m,'a','Mission lancée : en file pour l’orchestrateur');msg='Mission en file pour l’orchestrateur'}
+  else if(act==='envoyee'){m.statut='en_cours';m.lancement='manuel';const run='manuel-'+uid();m.executions.push({id:run,run,agent:m.agent,tentative:m.tentative,debut:Date.now(),fin:0,statut:'en_cours',note:'consignes envoyées à la main'});msgMission(m,'a','Consignes envoyées à la main à '+agentNom(m.agent)+' (exécution '+run+')','moi','',run);msg='Mission en cours (envoyée à la main)'}
   else if(act==='pause'){m.statut='pause';msgMission(m,'a','Mission mise en pause');msg='Mission en pause'}
-  else if(act==='reprendre'){m.statut='prete';msgMission(m,'a','Mission reprise');msg='Mission reprise'}
-  else if(act==='annuler'){m.statut='refusee';m.verrou=null;msgMission(m,'a','Mission annulée'+(texte?' : '+texte:''));if(t&&t.mission===m.id){t.mission='';if(m.type==='production'&&t.etape==='production')t.etape='backlog';marquer('taches',t.id)}msg='Mission annulée'}
-  else if(act==='corriger'){m.statut='en_cours';m.tentative++;m.resultat='';m.verrou=null;msgMission(m,'instruction',texte);if(t&&m.type==='production'&&t.etape!=='production'){t.etape='production';t.qualite=nQ(null);noter(t,'Correction demandée à '+agentNom(m.agent));marquer('taches',t.id)}msg='Correction demandée (tentative '+m.tentative+')'}
-  else if(act==='deverrouiller'){m.verrou=null;msgMission(m,'a','Verrou retiré à la main par '+monNom());msg='Verrou retiré'}
+  else if(act==='reprendre'){m.statut=m.lancement==='manuel'?'en_cours':m.lancement==='orchestrateur'?'prete':'a_faire';msgMission(m,'a','Mission reprise');msg='Mission reprise'}
+  else if(act==='annuler'){m.statut='refusee';m.verrou=null;const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}msgMission(m,'a','Mission annulée'+(texte?' : '+texte:''));if(t&&t.mission===m.id){t.mission='';if(m.type==='production'&&t.etape==='production')t.etape='backlog';marquer('taches',t.id)}if(t&&m.type==='production')invaliderAudits(t,'mission de production annulée',L);msg='Mission annulée'}
+  else if(act==='corriger'){relancer(m,texte,L);if(t&&m.type==='production'){if(t.etape!=='production'){t.etape='production';noter(t,'Correction demandée à '+agentNom(m.agent))}t.qualite=nQ(null);marquer('taches',t.id);invaliderAudits(t,'correction demandée',L)}msg='Correction demandée : tentative '+m.tentative+(m.statut==='prete'?' remise en file':' à relancer')}
+  else if(act==='deverrouiller'){m.verrou=null;const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}msgMission(m,'a','Verrou retiré à la main par '+monNom());if(m.statut==='en_cours'&&m.lancement==='orchestrateur')m.statut='prete';msg='Verrou retiré'}
   marquer('missions',m.id);rendre();majTiroir(true);toast(msg,()=>L.annuler());
 }
 function validerTache(t){return changerEtapeTache(t,'termine')}
 function renvoyerProduction(t,texte){
   const L=lot();L.garder('taches',t);const p=prodCourante(t);
   t.etape='production';t.qualite=nQ(null);noter(t,'Renvoyée en production par '+monNom()+(texte?' : '+texte:''));marquer('taches',t.id);
-  if(p){L.garder('missions',p);p.statut='en_cours';p.tentative++;p.resultat='';msgMission(p,'instruction',texte||'Reprendre le travail : voir les remarques de validation.');marquer('missions',p.id)}
-  rendre();majTiroir(true);toast('Renvoyée en production'+(p?' · correction demandée à '+agentNom(p.agent):''),()=>L.annuler());
+  if(p)relancer(p,texte||'Reprendre le travail : voir les remarques de validation.',L);
+  invaliderAudits(t,'renvoyée en production',L);
+  rendre();majTiroir(true);toast('Renvoyée en production'+(p?' · '+agentNom(p.agent)+' : tentative '+p.tentative+(p.statut==='prete'?' remise en file':' à relancer'):''),()=>L.annuler());
 }
 /* ce qui demande votre intervention */
 function validations(){
-  const G={valider:[],rapports:[],questions:[],attente:[],preuves:[],audit:[]};
+  const G={valider:[],rapports:[],questions:[],attente:[],preuves:[],audit:[],deps:[]};
   for(const t of vivants('taches')){
-    if(t.etape==='validation'&&t.qualite.resultat==='PASS')G.valider.push(t);
-    if(t.attente&&t.etape!=='termine')(t.attente==='audit'?G.audit:G.attente).push(t);
-    if(t.etape==='audit'&&!t.attente&&!(auditCourant(t)&&ACTIVES.includes(auditCourant(t).statut)))G.audit.push(t);
+    if(t.etape==='termine')continue;
+    if(t.etape==='validation'&&auditValide(t))G.valider.push(t);
+    if(depsCassees(t).length)G.deps.push(t);
+    if(t.attente&&t.attente!=='audit')G.attente.push(t);
+    const p=prodCourante(t);
+    if(['audit','validation'].includes(t.etape)&&p&&p.resultat==='PASS'&&!auditActif(t)&&!auditValide(t))G.audit.push(t);
   }
   for(const m of vivants('missions')){
     if((m.statut==='rapport'&&m.resultat!=='PASS')||m.statut==='bloquee')G.rapports.push(m);
     const der=m.messages[m.messages.length-1];if(der&&der.type==='question'&&ACTIVES.includes(m.statut))G.questions.push(m);
-    if(m.preuves.verif&&!m.preuves.verif.ok&&ACTIVES.includes(m.statut))G.preuves.push(m);
+    if(m.preuves.verif&&m.preuves.verif.statut!=='ok'&&ACTIVES.includes(m.statut))G.preuves.push(m);
   }
-  G.total=G.valider.length+G.rapports.length+G.questions.length+G.attente.length+G.preuves.length+G.audit.length;
+  G.total=G.valider.length+G.rapports.length+G.questions.length+G.attente.length+G.preuves.length+G.audit.length+G.deps.length;
   return G;
 }
 function aTraiter(){
@@ -644,7 +774,8 @@ function aTraiter(){
   G.valider.forEach(t=>L.push({niv:2,txt:'Tâche à valider',sous:t.titre,open:'t:'+t.id,q:'PASS'}));
   G.rapports.forEach(m=>L.push({niv:3,txt:m.statut==='bloquee'?'Mission bloquée':'Rapport en échec',sous:m.titre+' · '+agentNom(m.agent),open:'m:'+m.id,q:m.resultat||'BLOCKED'}));
   G.questions.forEach(m=>L.push({niv:2,txt:'Question de '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id}));
-  G.preuves.forEach(m=>L.push({niv:3,txt:'Pull request à vérifier (hors périmètre ?)',sous:m.titre,open:'m:'+m.id}));
+  G.preuves.forEach(m=>L.push({niv:3,txt:m.preuves.verif.statut==='incomplet'?'Pull request non vérifiée en entier':'Pull request hors périmètre',sous:m.titre,open:'m:'+m.id,q:m.preuves.verif.statut==='incomplet'?'BLOCKED':'FAIL'}));
+  G.deps.forEach(t=>L.push({niv:3,txt:'Dépendance supprimée ou introuvable',sous:t.titre,open:'t:'+t.id,q:'BLOCKED'}));
   G.attente.forEach(t=>L.push({niv:1,txt:'En attente',sous:t.titre+' · '+t.attente,open:'t:'+t.id}));
   G.audit.forEach(t=>L.push({niv:2,txt:'Audit à confier',sous:t.titre,open:'t:'+t.id}));
   for(const m of vivants('missions'))if(m.statut==='a_faire')L.push({niv:1,txt:'Mission à lancer ou à envoyer à '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id});
@@ -655,7 +786,7 @@ function aTraiter(){
 /* ================= vues ================= */
 let VUE='accueil',VID='',ONGLET='taches',FT={jeu:'',agent:'',pri:'',q:'',section:''},FM='actives',FH={jeu:'',type:'',q:''},FB={q:'',cat:'',statut:'',jeu:''},GDDV='ecrire',enAttente=false;
 let TRI={k:'etape',d:1};const SEL=new Set();let CALM=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})();
-const ghCache={};
+const ghCache={},viderGh=()=>{for(const k in ghCache)delete ghCache[k]};
 const page=()=>$('#page');
 const VUES=['accueil','validations','jeux','jeu','taches','missions','agents','biblio','historique','reglages'];
 function route(){
@@ -736,7 +867,8 @@ function vValidations(){
   h+=bloc('Audits à confier','Le producteur a rendu un rapport PASS : un autre agent doit vérifier.',G.audit,t=>`<div class="rowi"><div class="tl" data-open="t:${esc(t.id)}" tabindex="0" style="cursor:pointer"><b>${esc(t.titre)}</b><small>${t.attente==='audit'?'Aucun auditeur disponible : rendez un agent disponible ou élargissez un périmètre':'Pas encore d’auditeur'}</small></div><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Confier l’audit</button></div>`);
   h+=bloc('Rapports en échec et blocages','',G.rapports,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc(agentNom(m.agent))} · ${esc(nomDe(MS,m.statut))}</small></div>${chipQ(m.resultat||'BLOCKED')}</div>`);
   h+=bloc('Questions des agents','',G.questions,m=>{const q=m.messages[m.messages.length-1];return `<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc(q.texte.slice(0,160))}</small></div><span class="btn sm ghost">Répondre</span></div>`});
-  h+=bloc('Preuves à vérifier','La pull request touche des fichiers hors du périmètre de l’agent, ou ne correspond pas à son compte GitHub.',G.preuves,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0"><div class="tl"><b>${esc(m.titre)}</b><small>${esc(m.preuves.verif.problemes.join(' · '))}</small></div>${ICO2.alerte}</div>`);
+  h+=bloc('Dépendances supprimées ou introuvables','Ces tâches attendent une tâche mise à la corbeille sans être terminée, ou qui n’existe plus. Elles restent bloquées : restaurez la tâche attendue depuis la corbeille, ou retirez la dépendance dans la fiche.',G.deps,t=>`<div class="rowi" data-open="t:${esc(t.id)}" tabindex="0"><div class="tl"><b>${esc(t.titre)}</b><small>Attend : ${esc(depsCassees(t).map(x=>x.titre+(x.raison==='supprimée'?' (à la corbeille)':'')).join(', '))}</small></div>${chipQ('BLOCKED')}</div>`);
+  h+=bloc('Preuves à vérifier','La pull request touche des fichiers hors du périmètre de l’agent, ne correspond pas à son compte GitHub, ou n’a pas pu être vérifiée en entier. La validation reste refusée tant que la vérification n’est pas conforme.',G.preuves,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0"><div class="tl"><b>${esc(m.titre)}</b><small>${esc(m.preuves.verif.problemes.join(' · '))}</small></div>${ICO2.alerte}</div>`);
   h+=bloc('Sans agent compétent','Aucun agent disponible et autorisé n’a la compétence demandée : ajoutez-la à un agent, rendez-en un disponible, ou changez la compétence de la tâche.',G.attente,t=>`<div class="rowi" data-open="t:${esc(t.id)}" tabindex="0"><div class="tl"><b>${esc(t.titre)}</b><small>${esc(t.attente)}</small></div></div>`);
   if(!G.total)h+=`<div class="vide">${VIDE_SVG}<div><h2>Rien à décider pour l’instant</h2><p>Les tâches qui passent l’audit, les rapports en échec, les questions des agents et les pull requests à vérifier apparaîtront ici.</p></div></div>`;
   return h;
@@ -838,9 +970,9 @@ function vTaches(){
   <div class="filters">${segModes()}<input type="search" id="ft-q" placeholder="Filtrer" aria-label="Filtrer les tâches" value="${esc(FT.q)}"><select id="ft-jeu" aria-label="Jeu">${optsDe(jeuxTries(),FT.jeu,'Tous les jeux')}</select><select id="ft-agent" aria-label="Agent">${optsDe(agentsTries(),FT.agent,'Tous les agents')}</select><select id="ft-pri" aria-label="Priorité">${optsDe(PRI,FT.pri,'Toutes priorités')}</select></div>`+(vivants('jeux').length?vueTaches(ts,FT.jeu):'<div class="panel"><p class="empty">Créez d’abord un jeu : les tâches appartiennent toujours à un jeu.</p><button class="btn" type="button" data-act="jeu-new">Déposer une demande de jeu</button></div>');
 }
 function vMissions(){
-  const G={actives:ACTIVES,a_faire:['a_faire','prete'],en_cours:['en_cours','pause'],rapport:['rapport'],bloquee:['bloquee'],finies:['validee','refusee']};
+  const G={actives:ACTIVES,a_faire:['a_faire'],prete:['prete'],en_cours:['en_cours','pause'],rapport:['rapport'],bloquee:['bloquee'],finies:['validee','refusee','obsolete']};
   const ms=vivants('missions').filter(m=>G[FM].includes(m.statut)).sort((a,b)=>b.maj-a.maj);
-  const tabs=[['actives','Actives'],['a_faire','À lancer'],['en_cours','En cours'],['rapport','Rapports'],['bloquee','Bloquées'],['finies','Terminées']];
+  const tabs=[['actives','Actives'],['a_faire','À lancer'],['prete','En file'],['en_cours','En cours'],['rapport','Rapports'],['bloquee','Bloquées'],['finies','Terminées']];
   return `<div class="ph"><h1>Missions</h1></div><p class="hint" style="margin:-.4rem 0 .6rem">Une mission est l’exécution d’une tâche par un agent : production, puis audit par un autre agent. Sans orchestrateur : copiez les consignes, collez-les dans Claude, Codex ou ChatGPT, puis collez son rapport ici.</p><div class="tabs2" role="tablist">${tabs.map(([k,n])=>{const c=vivants('missions').filter(m=>G[k].includes(m.statut)).length;return `<button type="button" role="tab" data-fm="${k}" aria-selected="${FM===k}">${n} <span class="mu">${c}</span></button>`}).join('')}</div>
   <div class="panel">${ms.length?`<div class="rows">${ms.map(m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${m.verrou?ICO2.verrou+' ':''}${esc(m.titre)}</b><small>${esc(nomDe(MTYPES,m.type))} · ${esc((DB.jeux.get(m.jeu)||{}).nom||'')} · ${esc(agentNom(m.agent))}${m.tentative>1?' · tentative '+m.tentative:''} · ${fAt(m.maj)}</small></div>${m.priorite!=='normale'?chipDe(PRI,m.priorite):''}${chipQ(m.resultat)}${chipDe(MS,m.statut)}</div>`).join('')}</div>`:'<p class="empty">Aucune mission ici. Ouvrez une tâche et touchez « Confier à un agent ».</p>'}</div>`;
 }
@@ -880,7 +1012,7 @@ function vHistorique(){
 function vReglages(){
   const g=CFG&&!CFG.local,ui=window.UI?UI.get():{theme:'auto',size:'n'},gd=DB.studio.gameDirector,corb=COLS.reduce((n,c)=>n+[...DB[c].values()].filter(x=>x.supprime).length,0);
   return `<div class="ph"><h1>Réglages</h1></div><div class="grid2">
-  <div class="panel"><div class="ph"><h2>GitHub</h2></div>${g?`<dl class="kv"><dt>Dépôt des données</dt><dd>${esc(CFG.owner+'/'+CFG.repo)}</dd><dt>État</dt><dd><span data-sync class="syncst"></span></dd></dl><div class="btns" style="margin-top:.9rem"><button class="btn sm" type="button" data-act="sync">Synchroniser maintenant</button><button class="btn sm ghost" type="button" data-act="cle">Changer la clé</button><button class="btn sm ghost" type="button" data-act="appareil">Ajouter un appareil</button></div><p class="hint">Quand le même élément est modifié à deux endroits (vous, un agent), chaque changement est gardé champ par champ ; si le même champ a changé des deux côtés, la modification la plus récente gagne.</p>`:`<p>Vos données sont seulement sur cet appareil. Reliez GitHub pour les retrouver sur votre téléphone et les rendre lisibles par les agents.</p><button class="btn" type="button" data-act="relier">Relier GitHub</button>`}</div>
+  <div class="panel"><div class="ph"><h2>GitHub</h2></div>${g?`<dl class="kv"><dt>Dépôt des données</dt><dd>${esc(CFG.owner+'/'+CFG.repo)}</dd><dt>État</dt><dd><span data-sync class="syncst"></span></dd><dt>Clé d’écriture</dt><dd>dépôt des données seulement</dd><dt>Clé de lecture des jeux</dt><dd>${TOKEN_JEUX?'enregistrée (lecture seule)':'<span class="mu">aucune : branches et pull requests des jeux non lisibles</span>'}</dd></dl><div class="btns" style="margin-top:.9rem"><button class="btn sm" type="button" data-act="sync">Synchroniser maintenant</button><button class="btn sm ghost" type="button" data-act="cle">Changer la clé d’écriture</button><button class="btn sm ghost" type="button" data-act="cle-jeux">${TOKEN_JEUX?'Changer la clé de lecture des jeux':'Ajouter la clé de lecture des jeux'}</button><button class="btn sm ghost" type="button" data-act="droits">Vérifier la séparation des droits</button><button class="btn sm ghost" type="button" data-act="appareil">Ajouter un appareil</button></div><p class="hint">Quand le même élément est modifié à deux endroits (vous, un agent), chaque changement est gardé champ par champ ; si le même champ a changé des deux côtés, la modification la plus récente gagne.</p>`:`<p>Vos données sont seulement sur cet appareil. Reliez GitHub pour les retrouver sur votre téléphone et les rendre lisibles par les agents.</p><button class="btn" type="button" data-act="relier">Relier GitHub</button>`}</div>
   <div class="panel"><div class="ph"><h2>Studio</h2></div><div class="frow"><label for="r-nom">Votre prénom (signe vos actions et validations)</label><input id="r-nom" value="${esc(PREF.nom||'')}" maxlength="40" autocomplete="off"></div><div class="frow" style="margin-top:.8rem"><label for="r-gd">Game Director (coordination, audits)</label><select id="r-gd">${optsDe(agentsTries(),gd,'Aucun')}</select></div><label class="chk" style="margin-top:.6rem"><input type="checkbox" id="r-audit"${DB.studio.autoAudit?' checked':''}>Confier l’audit automatiquement après un rapport PASS</label><label class="chk"><input type="checkbox" id="r-auto"${DB.studio.autoTaches!==false?' checked':''}>Créer les tâches prévues quand un jeu change d’étape</label><button class="btn sm ghost" type="button" data-act="cl-edit" style="margin-top:.4rem">Modifier les tâches de chaque étape</button></div>
   <div class="panel"><div class="ph"><h2>Modèles de projet</h2><button class="btn sm ghost" type="button" data-act="modele-new">+ Modèle</button></div>${DB.studio.modeles.length?`<div class="rows">${DB.studio.modeles.map(m=>`<div class="rowi" data-act="modele-edit" data-id="${esc(m.id)}" tabindex="0"><div class="tl"><b>${esc(m.nom)}</b><small>${pl(m.sections.length,'section','sections')} · ${pl(m.taches.length,'tâche','tâches')}</small></div><span class="btn sm ghost">Modifier</span></div>`).join('')}</div>`:'<p class="empty">Aucun modèle.</p>'}<p class="hint">Un modèle crée d’un coup les sections et les tâches d’un nouveau jeu, avec leurs dépendances. Depuis la page d’un jeu, « Modèle » permet aussi d’enregistrer ce jeu comme modèle.</p></div>
   <div class="panel"><div class="ph"><h2>Ordinateur de production</h2></div>${blocPc()}</div>
@@ -908,7 +1040,7 @@ const tete=extra=>`<div class="dhead">${extra}<span style="flex:1"></span><butto
 const POUB='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
 function circuit(t){
   const p=prodCourante(t),a=auditCourant(t);
-  const E=[['Production',!!p],['Rapport du producteur',p&&p.resultat==='PASS'],['Audit indépendant',!!a&&ACTIVES.concat(['validee']).includes(a.statut)],['Contrôle qualité PASS',t.qualite.resultat==='PASS'&&t.qualite.source==='audit'],['Votre validation',t.etape==='termine']];
+  const E=[['Production',!!p],['Rapport du producteur',p&&p.resultat==='PASS'],['Audit indépendant',!!a&&ACTIVES.concat(['validee']).includes(a.statut)],['Contrôle qualité PASS',auditValide(t)||t.etape==='termine'],['Votre validation',t.etape==='termine']];
   let cur=E.findIndex(x=>!x[1]);if(cur<0)cur=E.length;
   return `<ol class="circuit">${E.map((x,i)=>`<li class="${i<cur?'fait':i===cur?'ici':''}">${esc(x[0])}</li>`).join('')}</ol>`;
 }
@@ -920,13 +1052,13 @@ function ficheTache(t){
   if(t.attente&&t.etape!=='termine')h+=`<p class="callout warn small m0">${ICO2.alerte} ${esc(t.attente==='audit'?'Aucun auditeur disponible : rendez un autre agent disponible ou élargissez un périmètre.':t.attente)}</p>`;
   h+=`<h3>Parcours</h3>${circuit(t)}<div class="box">`;
   if(t.etape==='termine')h+=`<p class="m0">Tâche terminée et validée.</p><button class="btn sm ghost" type="button" data-act="t-biblio">Ajouter à la bibliothèque</button>`;
-  else if(t.etape==='validation'&&t.qualite.resultat==='PASS')h+=`<p class="m0 small">L’audit de ${esc(agentNom(t.qualite.par))} est PASS. À vous de décider.</p><div class="btns"><button class="btn sm" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider la tâche</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer en production</button></div>`;
+  else if(t.etape==='validation'&&auditValide(t))h+=`<p class="m0 small">L’audit de ${esc(agentNom(t.qualite.par))} est PASS pour la tentative ${t.qualite.tentative}${t.qualite.commit?' (commit <code>'+esc(t.qualite.commit.slice(0,10))+'</code>)':''}. À vous de décider.</p>${preuveBloquante(p)?`<p class="callout warn small m0">${esc(preuveBloquante(p))}</p>`:''}<div class="btns"><button class="btn sm" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider la tâche</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer en production</button></div>`;
   else if(t.etape==='audit'||(p&&p.resultat==='PASS'&&p.statut==='rapport')){
     if(a&&ACTIVES.includes(a.statut))h+=`<div class="rowi" data-open="m:${esc(a.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(a.agent)||'?')}<div class="tl"><b>Audit par ${esc(agentNom(a.agent))}</b><small>${esc(nomDe(MS,a.statut))}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
     else h+=`<p class="m0 small">Le producteur a rendu un rapport PASS. Un autre agent doit auditer.</p>${ag.length?`<div class="frow"><label for="t-agent">Auditeur</label><select id="t-agent">${ag.map(x=>`<option value="${esc(x.id)}"${!autorise(x,t.jeu)||p&&p.agent===x.id?' disabled':''}${x.id===DB.studio.gameDirector?' selected':''}>${esc(x.nom)}${p&&p.agent===x.id?' (producteur)':!autorise(x,t.jeu)?' (hors périmètre)':!dispo(x)?' (indisponible)':''}</option>`).join('')}</select></div>`:''}<div class="btns"><button class="btn sm" type="button" data-act="t-confier-audit">Confier l’audit</button><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Audit automatique</button></div>`;
   }
   else if(p&&ACTIVES.includes(p.statut))h+=`<div class="rowi" data-open="m:${esc(p.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(p.agent)||'?')}<div class="tl"><b>Production par ${esc(agentNom(p.agent))}</b><small>${esc(nomDe(MS,p.statut))}${p.tentative>1?' · tentative '+p.tentative:''}${p.resultat?' · '+p.resultat:''}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
-  else if(dep.length)h+=`<p class="m0 small">${ICO2.dep} Cette tâche attend la fin de : ${dep.map(x=>`<button class="lnk" type="button" data-open="t:${esc(x.id)}">${esc(x.titre)}</button>`).join(', ')}.</p>`;
+  else if(dep.length)h+=`<p class="m0 small">${ICO2.dep} Cette tâche attend : ${dep.map(x=>x.raison==='introuvable'?`<b>${esc(x.titre)}</b> (retirez cette dépendance)`:`<button class="lnk" type="button" data-open="t:${esc(x.id)}">${esc(x.titre)}</button>${x.raison==='supprimée'?' (supprimée sans être terminée : restaurez-la depuis la corbeille ou retirez la dépendance)':''}`).join(', ')}.</p>`;
   else h+=ag.length?`<div class="frow"><label for="t-agent">Confier à</label><select id="t-agent">${ag.map(x=>`<option value="${esc(x.id)}"${!autorise(x,t.jeu)?' disabled':''}>${esc(x.nom)}${!autorise(x,t.jeu)?' (hors périmètre)':t.competence&&!x.competences.includes(t.competence)?' (sans la compétence '+esc(t.competence)+')':!dispo(x)?' (indisponible)':''}</option>`).join('')}</select></div><div class="btns"><button class="btn sm" type="button" data-act="t-confier">Confier à cet agent</button><button class="btn sm ghost" type="button" data-act="t-auto">Attribution automatique</button></div>`:'<p class="mu m0">Aucun agent : créez-les dans la page Agents.</p><a class="btn sm ghost" href="#agents">Agents</a>';
   h+=`</div>`;
   if(ms.length)h+=`<h3>Missions <small>${ms.length}</small></h3><div class="rows">${ms.map(m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(nomDe(MTYPES,m.type))} · ${esc(agentNom(m.agent))}</b><small>${fAt(m.cree)}${m.tentative>1?' · tentative '+m.tentative:''}</small></div>${chipQ(m.resultat)}${chipDe(MS,m.statut)}</div>`).join('')}</div>`;
@@ -934,27 +1066,29 @@ function ficheTache(t){
   <div class="frow"><label for="t-sec">Section</label><input id="t-sec" data-f="section" list="l-sec-t" value="${esc(t.section)}" autocomplete="off"><datalist id="l-sec-t">${(j?j.sections:[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="frow"><label for="t-comp">Compétence demandée</label><select id="t-comp" data-f="competence">${optsTxt(COMPS,t.competence,'Non précisée')}</select></div>
   <div class="frow"><label for="t-pri">Priorité</label><select id="t-pri" data-f="priorite">${optsDe(PRI,t.priorite)}</select></div><div class="frow"><label for="t-deb">Début</label><input id="t-deb" type="date" data-f="debut" value="${esc(t.debut)}"></div><div class="frow"><label for="t-ech">Échéance</label><input id="t-ech" type="date" data-f="echeance" value="${esc(t.echeance)}"></div></div>`;
   const autres=tachesDe(t.jeu).filter(x=>x.id!==t.id&&!t.dependDe.includes(x.id)&&!creeCycle(t,x.id)).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
-  h+=`<div class="frow"><span class="small" style="font-weight:500">Dépend de</span><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${t.dependDe.map(id=>{const d=DB.taches.get(id);return d?`<span class="chip${d.etape==='termine'?' q-PASS':' pl'}">${d.etape==='termine'?'✓ ':''}${esc(d.titre)}<button class="ib" type="button" data-act="dep-del" data-id="${esc(id)}" aria-label="Retirer la dépendance" style="min-width:1.6rem;height:1.6rem;padding:0">${ICO.x}</button></span>`:''}).join('')||'<span class="mu small">Aucune</span>'}</div>${autres.length?`<select id="t-dep" aria-label="Ajouter une dépendance"><option value="">+ Ajouter une tâche dont celle-ci dépend…</option>${autres.map(x=>`<option value="${esc(x.id)}">${esc(x.titre)}</option>`).join('')}</select>`:''}</div>`;
+  h+=`<div class="frow"><span class="small" style="font-weight:500">Dépend de</span><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${t.dependDe.map(id=>{const d=DB.taches.get(id);return `<span class="chip${!d?' q-FAIL':d.etape==='termine'?' q-PASS':d.supprime?' q-FAIL':' pl'}">${!d?'Tâche introuvable':(d.etape==='termine'?'✓ ':'')+esc(d.titre)+(d.supprime&&d.etape!=='termine'?' (supprimée)':'')}<button class="ib" type="button" data-act="dep-del" data-id="${esc(id)}" aria-label="Retirer la dépendance" style="min-width:1.6rem;height:1.6rem;padding:0">${ICO.x}</button></span>`}).join('')||'<span class="mu small">Aucune</span>'}</div>${autres.length?`<select id="t-dep" aria-label="Ajouter une dépendance"><option value="">+ Ajouter une tâche dont celle-ci dépend…</option>${autres.map(x=>`<option value="${esc(x.id)}">${esc(x.titre)}</option>`).join('')}</select>`:''}</div>`;
   h+=`<div class="frow"><label for="t-desc">Description</label><textarea id="t-desc" data-f="description" rows="4" placeholder="Ce qu’il faut faire, le résultat attendu…">${esc(t.description)}</textarea></div>`;
   h+=`<h3>Sous-tâches <small>${n?ok+'/'+n:''}</small></h3>${n?`<div class="bar"><i style="width:${Math.round(ok/n*100)}%"></i></div>`:''}<ul class="subs">${t.sousTaches.map(s=>`<li class="${s.ok?'ok':''}" data-sid="${esc(s.id)}"><label class="cb"><input type="checkbox"${s.ok?' checked':''} aria-label="Sous-tâche faite"></label><input class="st" value="${esc(s.t)}" aria-label="Sous-tâche" maxlength="200"><button class="ib" type="button" data-act="st-del" aria-label="Supprimer la sous-tâche">${ICO.x}</button></li>`).join('')}</ul><form id="st-form"><input id="st-in" placeholder="+ Ajouter une sous-tâche" aria-label="Ajouter une sous-tâche" autocomplete="off" maxlength="200"></form>`;
   h+=`<h3>Commentaires et historique</h3><ul class="thread">${t.fil.map(f=>`<li class="msg ${f.type==='c'?'':'t-a'}"><div class="mh"><b>${esc(f.qui)}</b> · ${fAt(f.date)}${f.src?' · '+esc(f.src):''}</div><p>${esc(f.texte)}</p></li>`).join('')}</ul><form id="com-form" class="frow"><textarea id="com-in" rows="2" placeholder="Écrire un commentaire…" aria-label="Commentaire" style="min-height:4.5rem"></textarea><div><button class="btn sm" type="submit">Commenter</button></div></form><p class="hint">Créée le ${fAt(t.cree)} · modifiée le ${fAt(t.maj)} · fichier taches/${esc(t.id)}.json</p></div>`;
   return h;
 }
 function ficheMission(m){
-  const t=DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),p=t&&m.type==='audit'?prodCourante(t):null,fin=['validee','refusee'].includes(m.statut);
+  const t=DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),p=t&&m.type==='audit'?prodCourante(t):null,fin=['validee','refusee','obsolete'].includes(m.statut);
   let h=tete(`${chipDe(MS,m.statut)}${chipDe(MTYPES,m.type)}${chipQ(m.resultat)}<button class="btn sm ghost danger icon" type="button" data-act="m-del" aria-label="Mettre la mission à la corbeille" title="Supprimer">${POUB}</button>`)+'<div class="dbody">';
   h+=`<h2 style="font-size:1.4rem">${esc(m.titre)}</h2><p class="mu m0">${j?esc(j.nom):''}${t?` · <button class="lnk" type="button" data-open="t:${esc(t.id)}">voir la tâche</button>`:''}${m.tentative>1?' · tentative '+m.tentative:''}</p>`;
+  if(m.type==='audit'){const c=m.cible;h+=c?`<div class="callout ${m.statut==='obsolete'||(!fin&&!correspond(m,p))?'warn':'info'} small m0"><b>Travail audité</b> : tentative ${c.tentative}${c.run?' · exécution <code>'+esc(c.run)+'</code>':''}${c.commit?' · commit <code>'+esc(c.commit.slice(0,12))+'</code>':' · commit non renseigné'}${c.pr?' · PR liée':''}.${m.statut==='obsolete'?'<br>Audit périmé : le travail a changé depuis.':!fin&&!correspond(m,p)?'<br>Ce travail a changé depuis la création de l’audit : son rapport ne fera pas avancer la tâche.':''}</div>`:`<p class="callout warn small m0">Audit créé avec une ancienne version de l’appli : il ne précise pas le travail audité. Il ne peut pas servir à valider la tâche ; confiez un nouvel audit.</p>`}
+  else{const run=runCourant(m);h+=`<p class="small mu m0">Tentative ${m.tentative} · ${m.lancement==='orchestrateur'?'lancée pour l’orchestrateur':m.lancement==='manuel'?'envoyée à la main':'pas encore lancée'}${run?' · exécution <code>'+esc(run)+'</code>':''}${m.preuves.commit?' · commit <code>'+esc(m.preuves.commit.slice(0,12))+'</code>':''}</p>`}
   if(m.verrou){const vif=m.verrou.jusqua>Date.now();h+=`<div class="callout ${vif?'info':'warn'} small">${ICO2.verrou} ${vif?'Exécution en cours':'Verrou expiré'} par <b>${esc(agentNom(m.verrou.par)||m.verrou.par)}</b>${m.verrou.run?' (exécution '+esc(m.verrou.run)+')':''}${m.verrou.jusqua?' · jusqu’à '+hm(new Date(m.verrou.jusqua)):''}. ${vif?'Personne d’autre ne peut l’exécuter en même temps.':''} <button class="lnk" type="button" data-act="m-deverrou">Retirer le verrou</button></div>`}
   h+=`<div class="two"><div class="frow"><label for="m-agent">Agent</label><select id="m-agent" data-mf="agent"${fin?' disabled':''}>${agentsTries().map(x=>`<option value="${esc(x.id)}"${x.id===m.agent?' selected':''}${!autorise(x,m.jeu)||p&&p.agent===x.id?' disabled':''}>${esc(x.nom)}${!autorise(x,m.jeu)?' (hors périmètre)':p&&p.agent===x.id?' (producteur)':''}</option>`).join('')}</select></div><div class="frow"><label for="m-pri">Priorité</label><select id="m-pri" data-mf="priorite">${optsDe(PRI,m.priorite)}</select></div><div class="frow"><label for="m-br">Branche</label><input id="m-br" data-mf="branche" value="${esc(m.branche)}" autocomplete="off" spellcheck="false"></div><div class="frow"><label for="m-pr">Pull request (lien)</label><input id="m-pr" data-mf="pr" value="${esc(m.pr)}" placeholder="https://github.com/…/pull/12" autocomplete="off"></div></div>`;
   h+=`<div class="frow"><label for="m-ins">Instructions particulières</label><textarea id="m-ins" data-mf="instructions" rows="3" placeholder="Précisions pour cette mission (optionnel)">${esc(m.instructions)}</textarea></div>`;
   if(a&&!autorise(a,m.jeu))h+=`<p class="callout warn">Ce jeu n’est plus dans le périmètre de ${esc(a.nom)}. Changez d’agent ou de périmètre.</p>`;
   if(!fin){
-    h+=`<h3>Commandes</h3><div class="box"><div class="btns">${m.statut==='a_faire'?'<button class="btn sm" type="button" data-act="mc-lancer">Lancer (orchestrateur)</button>':''}${['a_faire','prete'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-envoyee">Envoyée à la main</button>':''}${['prete','en_cours'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-pause">Mettre en pause</button>':''}${m.statut==='pause'?'<button class="btn sm" type="button" data-act="mc-reprendre">Reprendre</button>':''}${m.type==='production'&&m.resultat==='PASS'&&t&&!(auditCourant(t)&&ACTIVES.includes(auditCourant(t).statut))?'<button class="btn sm" type="button" data-act="mc-audit">Demander un audit à un autre agent</button>':''}<button class="btn sm ghost danger" type="button" data-act="mc-annuler">Annuler la mission</button></div><div class="btns"><button class="btn sm ghost" type="button" data-act="m-copier">Copier les consignes</button></div><details><summary class="small">Voir les consignes</summary><pre class="cons" id="m-cons">${esc(consignes(m))}</pre></details><p class="hint m0">« Lancer » rend la mission disponible pour l’orchestrateur. Sans orchestrateur : copiez les consignes, collez-les dans ${esc(a?nomDe(TYPES,a.type):'l’agent')}, puis touchez « Envoyée à la main ».</p></div>`;
+    h+=`<h3>Commandes</h3><div class="box"><div class="btns">${m.statut==='a_faire'?'<button class="btn sm" type="button" data-act="mc-lancer">Lancer (orchestrateur)</button>':''}${['a_faire','prete'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-envoyee">Envoyée à la main</button>':''}${['prete','en_cours'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-pause">Mettre en pause</button>':''}${m.statut==='pause'?'<button class="btn sm" type="button" data-act="mc-reprendre">Reprendre</button>':''}${m.type==='production'&&m.resultat==='PASS'&&m.statut==='rapport'&&t&&!auditActif(t)&&!auditValide(t)?'<button class="btn sm" type="button" data-act="mc-audit">Demander un audit à un autre agent</button>':''}<button class="btn sm ghost danger" type="button" data-act="mc-annuler">Annuler la mission</button></div><div class="btns"><button class="btn sm ghost" type="button" data-act="m-copier">Copier les consignes</button></div><details><summary class="small">Voir les consignes</summary><pre class="cons" id="m-cons">${esc(consignes(m))}</pre></details><p class="hint m0">« Lancer » rend la mission disponible pour l’orchestrateur. Sans orchestrateur : copiez les consignes, collez-les dans ${esc(a?nomDe(TYPES,a.type):'l’agent')}, puis touchez « Envoyée à la main ».</p></div>`;
     if(['a_faire','prete','en_cours','pause','bloquee'].includes(m.statut))h+=`<h3>Rapport de l’agent</h3><div class="box"><textarea id="r-txt" rows="5" placeholder="Collez ici la réponse de l’agent (avec sa ligne « RÉSULTAT : … »)" aria-label="Rapport de l’agent"></textarea><div class="seg" role="group" aria-label="Résultat">${QR.map(r=>`<label><input type="radio" name="r-res" value="${r}"><span>${r}</span></label>`).join('')}</div><button class="btn sm" type="button" data-act="m-rapport">Enregistrer le rapport</button></div>`;
     if(m.statut==='rapport'||m.statut==='bloquee')h+=`<h3>Relancer une correction</h3><div class="box"><textarea id="m-corr" rows="2" placeholder="${m.statut==='bloquee'?'Ce qui débloque la situation…':'Ce qu’il faut corriger…'}" aria-label="Correction"></textarea><button class="btn sm ghost" type="button" data-act="mc-corriger">${m.statut==='bloquee'?'Débloquer et relancer':'Demander une correction'}</button>${m.resultat==='PASS'&&m.type==='production'?'<p class="hint m0">Un rapport PASS ne se valide pas ici : la tâche passe par l’audit indépendant puis par votre validation.</p>':''}</div>`;
-  }else h+=`<p class="callout">Mission ${m.statut==='validee'?'terminée et validée':'annulée'}.</p>`;
+  }else h+=m.statut==='obsolete'?`<p class="callout warn">Audit périmé : le travail audité a changé depuis (nouvelle tentative, nouvelle exécution ou nouveau commit). Il ne compte plus. Un nouvel audit est demandé depuis la tâche ou la mission de production.</p>`:`<p class="callout">Mission ${m.statut==='validee'?'terminée et validée':'annulée'}.</p>`;
   const v=m.preuves.verif;
-  h+=`<h3>Preuves</h3><div class="box">${m.pr&&/^https:\/\//.test(m.pr)?`<a class="lnk" href="${esc(m.pr)}" target="_blank" rel="noopener">Ouvrir la pull request</a>`:'<p class="mu small m0">Pas encore de pull request.</p>'}${m.preuves.commits.length?`<p class="small m0">Commits : ${m.preuves.commits.map(c=>`<code>${esc(c.slice(0,7))}</code>`).join(' ')}</p>`:''}${m.pr?`<button class="btn sm ghost" type="button" data-act="m-verif">Vérifier la pull request</button>`:''}${v?`<div class="callout ${v.ok?'':'warn'} small"><b>${v.ok?'Contrôle réussi':'Problèmes détectés'}</b> (${fAt(v.date)}) : ${v.fichiers} fichier${v.fichiers>1?'s':''} modifié${v.fichiers>1?'s':''}, branche ${esc(v.tete)} → ${esc(v.base)}, auteur ${esc(v.auteur)}.${v.problemes.length?'<br>'+v.problemes.map(esc).join('<br>'):''}${v.horsPerimetre.length?'<br>Hors périmètre : '+v.horsPerimetre.slice(0,10).map(x=>'<code>'+esc(x)+'</code>').join(' '):''}</div>`:''}</div>`;
+  h+=`<h3>Preuves</h3><div class="box">${m.pr&&/^https:\/\//.test(m.pr)?`<a class="lnk" href="${esc(m.pr)}" target="_blank" rel="noopener">Ouvrir la pull request</a>`:'<p class="mu small m0">Pas encore de pull request.</p>'}${m.preuves.commits.length?`<p class="small m0">Commits : ${m.preuves.commits.map(c=>`<code>${esc(c.slice(0,7))}</code>`).join(' ')}</p>`:''}${m.pr?(TOKEN_JEUX?`<button class="btn sm ghost" type="button" data-act="m-verif">Vérifier la pull request</button>`:`<p class="hint m0">${esc(MSG_CLE_JEUX)}</p>`):''}${v?`<div class="callout ${v.statut==='ok'?'':'warn'} small"><b>${v.statut==='ok'?'Contrôle réussi':v.statut==='incomplet'?'Vérification incomplète : validation refusée':'Problèmes détectés'}</b> (${fAt(v.date)}) : ${v.fichiers} fichier${v.fichiers>1?'s':''} vérifié${v.fichiers>1?'s':''}${v.attendus?' sur '+v.attendus:''}${v.commit?', commit <code>'+esc(v.commit.slice(0,12))+'</code>':''}, branche ${esc(v.tete)} → ${esc(v.base)}, auteur ${esc(v.auteur)}.${v.problemes.length?'<br>'+v.problemes.map(esc).join('<br>'):''}${v.horsPerimetre.length?'<br>Hors périmètre : '+v.horsPerimetre.slice(0,10).map(x=>'<code>'+esc(x)+'</code>').join(' '):''}</div>`:''}</div>`;
   if(m.executions.length)h+=`<h3>Exécutions</h3><div class="rows">${m.executions.slice().reverse().map(x=>`<div class="rowi"><div class="tl"><b>${esc(x.run||x.id)}</b><small>${esc(agentNom(x.agent)||x.agent)} · ${fAt(x.debut)}${x.fin?' → '+fAt(x.fin):''}${x.note?' · '+esc(x.note):''}</small></div><span class="chip${x.statut==='erreur'?' q-FAIL':x.statut==='terminee'?' q-PASS':' pl'}">${esc(x.statut||'?')}</span></div>`).join('')}</div>`;
   h+=`<h3>Échanges</h3><ul class="thread">${m.messages.map(x=>`<li class="msg t-${x.type}"><div class="mh"><b>${esc(x.de==='moi'?(x.qui||monNom()):agentNom(x.de)||x.de)}</b>${x.type!=='a'?' · '+({instruction:'instruction',reponse:'réponse',question:'question',rapport:'rapport'}[x.type]):''}${x.resultat?' '+chipQ(x.resultat):''} · ${fAt(x.date)}${x.run?' · '+esc(x.run):''}</div><p>${esc(x.texte)}</p></li>`).join('')}</ul>
   <form id="mm-form" class="box"><div class="two"><div class="frow"><label for="mm-de">De</label><select id="mm-de"><option value="moi">${esc(monNom())}</option>${a?`<option value="${esc(a.id)}">${esc(a.nom)}</option>`:''}</select></div><div class="frow"><label for="mm-type">Type</label><select id="mm-type"><option value="instruction">Instruction</option><option value="reponse">Réponse</option><option value="question">Question</option></select></div></div><textarea id="mm-txt" rows="2" placeholder="Message…" aria-label="Message" style="min-height:4.5rem"></textarea><div><button class="btn sm" type="submit">Ajouter le message</button></div></form><p class="hint">Mission créée le ${fAt(m.cree)} (${m.mode==='auto'?'attribution automatique':'attribution manuelle'}) · fichier missions/${esc(m.id)}.json</p></div>`;
@@ -1133,51 +1267,114 @@ function resultatsRecherche(q){
   const html=G.filter(g=>g[1].length).map(([n,l])=>`<h3 class="small" style="margin:.6rem 0 .2rem">${n} <span class="mu">${l.length}</span></h3><div class="rows">${l.slice(0,8).map(x=>`<div class="rowi" data-open="${esc(x.o)}" tabindex="0"><div class="tl"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div></div>`).join('')}</div>`).join('');
   z.innerHTML=html||'<p class="empty">Aucun résultat.</p>';
 }
-/* ================= GitHub d'un jeu ================= */
+/* ================= GitHub d'un jeu =================
+   Les dépôts des jeux sont lus avec la CLÉ DE LECTURE (TOKEN_JEUX : lecture seule, dépôts des jeux).
+   La clé d'écriture (TOKEN) ne sert qu'au dépôt de données studio-pilotage. */
+const MSG_CLE_JEUX='Ajoutez une clé de lecture des jeux (Réglages → GitHub) pour lire les branches, commits et pull requests. La clé d’écriture ne sert qu’au dépôt des données.';
+MSG.nocle=MSG_CLE_JEUX;
+/* jamais de repli sur la clé d'écriture : sans clé de lecture, aucun appel aux dépôts des jeux */
+const apiJeu=(path)=>TOKEN_JEUX?api(path,null,TOKEN_JEUX):Promise.reject(erreur('nocle'));
 async function chargerGitHub(force){
   const j=vivant('jeux',VID);if(!j||!j.depot)return;const z=$('#gh-zone');if(!z)return;
-  if(CFG.local||!TOKEN){z.innerHTML='<p class="mu">Reliez d’abord GitHub (Réglages) pour lire les branches, commits et pull requests.</p>';return}
+  if(!CFG||CFG.local){z.innerHTML='<p class="mu">Reliez d’abord GitHub (Réglages).</p>';return}
+  if(!TOKEN_JEUX){z.innerHTML=`<p class="callout warn small m0">${MSG_CLE_JEUX}</p>`;return}
   const c=ghCache[j.depot];
   if(!force&&c&&Date.now()-c.at<120000){z.innerHTML=c.html;return}
   const base='/repos/'+j.depot.split('/').map(encodeURIComponent).join('/');let html;
   try{
-    const [info,b,cm,pr]=await Promise.all([api(base),api(base+'/branches?per_page=100'),api(base+'/commits?per_page=10'),api(base+'/pulls?state=open&per_page=30')]);
-    if(b.status===404||cm.status===404)html=`<p class="callout warn">GitHub ne trouve pas ${esc(j.depot)} avec votre clé. Vérifiez le nom, puis sur GitHub ajoutez ce dépôt à la clé (Settings → Developer settings → Personal access tokens → votre clé → Repository access), avec les droits « Contents » et « Pull requests » en lecture.</p>`;
-    else if(b.status===401)html=`<p class="callout warn">${MSG.auth}</p>`;
+    const [info,b,cm,pr]=await Promise.all([apiJeu(base),apiJeu(base+'/branches?per_page=100'),apiJeu(base+'/commits?per_page=10'),apiJeu(base+'/pulls?state=open&per_page=30')]);
+    if(b.status===404||cm.status===404)html=`<p class="callout warn">La clé de lecture n’a pas accès à ${esc(j.depot)}. Sur GitHub : Settings → Developer settings → Personal access tokens → votre clé de lecture → Repository access, ajoutez ce dépôt (droits « Contents » et « Pull requests » en lecture seule).</p>`;
+    else if(b.status===401)html=`<p class="callout warn">La clé de lecture des jeux est refusée ou expirée : Réglages → GitHub → « Clé de lecture des jeux ».</p>`;
     else{
       const br=A(b.j),co=A(cm.j),pu=pr.status===200?A(pr.j):null,url='https://github.com/'+j.depot,princ=S(info.j&&info.j.default_branch)||'main',bp=br.find(x=>S(x.name)===princ);
       const mis=new Set(vivants('missions').filter(m=>m.jeu===j.id).map(m=>m.branche));
       html=(bp?(bp.protected?`<p class="callout small m0">✓ La branche principale <b>${esc(princ)}</b> est protégée : personne ne peut y écrire sans passer par une pull request (selon vos règles GitHub).</p>`:`<p class="callout warn small m0">${ICO2.alerte} La branche principale <b>${esc(princ)}</b> n’est pas protégée : un agent pourrait y écrire directement. <a href="${url}/settings/branches" target="_blank" rel="noopener">La protéger sur GitHub</a> (règle « Require a pull request before merging »).</p>`):'')+
-      `<div class="grid2" style="margin-top:1rem"><div><h3 style="margin-bottom:.4rem">Pull requests ouvertes</h3>${pu===null?'<p class="mu small">La clé n’a pas le droit de lire les pull requests (« Pull requests : Read-only »).</p>':pu.length?`<div class="rows">${pu.map(p=>`<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/pull/${N(p.number)}" target="_blank" rel="noopener"><div class="tl"><b>#${N(p.number)} ${esc(S(p.title))}</b><small>${esc(S(p.head&&p.head.ref))} → ${esc(S(p.base&&p.base.ref))} · ${esc(S(p.user&&p.user.login))}</small></div></a>`).join('')}</div>`:'<p class="empty">Aucune pull request ouverte.</p>'}
+      `<div class="grid2" style="margin-top:1rem"><div><h3 style="margin-bottom:.4rem">Pull requests ouvertes</h3>${pu===null?'<p class="mu small">La clé de lecture n’a pas le droit de lire les pull requests (« Pull requests : Read-only »).</p>':pu.length?`<div class="rows">${pu.map(p=>`<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/pull/${N(p.number)}" target="_blank" rel="noopener"><div class="tl"><b>#${N(p.number)} ${esc(S(p.title))}</b><small>${esc(S(p.head&&p.head.ref))} → ${esc(S(p.base&&p.base.ref))} · ${esc(S(p.user&&p.user.login))}</small></div></a>`).join('')}</div>`:'<p class="empty">Aucune pull request ouverte.</p>'}
       <h3 style="margin:1rem 0 .4rem">Branches (${br.length})</h3><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${br.map(x=>`<a class="chip${mis.has(S(x.name))?'':' pl'}" style="text-decoration:none" href="${url}/tree/${encodeURIComponent(S(x.name))}" target="_blank" rel="noopener">${x.protected?ICO2.verrou+' ':''}${esc(S(x.name))}</a>`).join('')||'<span class="mu">Aucune</span>'}</div><p class="hint">En couleur : les branches des missions.</p></div>
       <div><h3 style="margin-bottom:.4rem">Derniers commits</h3>${co.length?`<div class="rows">${co.map(x=>{const cmt=x.commit||{};return `<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/commit/${esc(S(x.sha))}" target="_blank" rel="noopener"><div class="tl"><b>${esc(S(cmt.message).split('\n')[0])}</b><small>${esc(S(cmt.author&&cmt.author.name))} · ${fAt(Date.parse(cmt.author&&cmt.author.date)||0)} · ${esc(S(x.sha).slice(0,7))}</small></div></a>`}).join('')}</div>`:'<p class="empty">Aucun commit.</p>'}</div></div>`;
     }
   }catch(e){html=`<p class="callout warn">${esc(MSG[e.code]||MSG.http)}</p>`}
   ghCache[j.depot]={at:Date.now(),html};const z2=$('#gh-zone');if(z2&&VID===j.id)z2.innerHTML=html;
 }
-/* contrôle réel d'une pull request : fichiers modifiés dans le périmètre, compte de l'agent, branche */
+/* périmètre de dossiers : « Assets/Scripts » autorise Assets/Scripts/… mais PAS Assets/ScriptsOld/… */
+const normDossier=d=>{let x=S(d).trim().replace(/\\/g,'/').replace(/^(\.\/)+/,'').replace(/^\/+/,'').replace(/\/{2,}/g,'/');if(!x||x==='.')return '';if(!x.endsWith('/'))x+='/';return x};
+function dansDossiers(f,ds){
+  const n=S(f).replace(/\\/g,'/').replace(/^\/+/,'');
+  if(!n||n.split('/').some(s=>s==='..'||s==='.'))return false;
+  const L=A(ds).map(normDossier).filter(Boolean);
+  if(!L.length)return true;
+  return L.some(d=>n.startsWith(d)&&n.length>d.length);
+}
+/* liste COMPLÈTE des fichiers d'une pull request : pages de 100, comparée au nombre annoncé par GitHub */
+async function fichiersPR(base,attendus){
+  const L=[];
+  for(let page=1;page<=31;page++){
+    const r=await apiJeu(base+'/files?per_page=100&page='+page);
+    if(r.status!==200)return{complet:false,L,erreur:'GitHub a répondu '+r.status+' sur la page '+page+' des fichiers'+(r.j&&r.j.message?' ('+S(r.j.message).slice(0,80)+')':'')};
+    if(!Array.isArray(r.j))return{complet:false,L,erreur:'réponse illisible de GitHub (page '+page+')'};
+    L.push(...r.j);if(r.j.length<100)break;
+  }
+  if(!Number.isFinite(attendus))return{complet:false,L,erreur:'GitHub n’a pas indiqué le nombre de fichiers modifiés'};
+  if(L.length!==attendus)return{complet:false,L,erreur:'liste incomplète : '+L.length+' fichiers reçus sur '+attendus+(attendus>3000?' (GitHub ne liste pas plus de 3000 fichiers)':'')};
+  return{complet:true,L,erreur:''};
+}
+/* contrôle réel d'une pull request : fichiers modifiés dans le périmètre, compte de l'agent, branche, commit */
 async function verifierPR(m){
   const x=/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/.exec(m.pr);
-  if(!x){toast('Le lien de la pull request n’est pas reconnu (https://github.com/propriétaire/dépôt/pull/numéro).');return}
-  if(!CFG||CFG.local||!TOKEN){toast('Reliez d’abord GitHub dans Réglages.');return}
+  if(!x){toast('Le lien de la pull request n’est pas reconnu (https://github.com/propriétaire/dépôt/pull/numéro).');return null}
+  if(!CFG||CFG.local){toast('Reliez d’abord GitHub dans Réglages.');return null}
+  if(!TOKEN_JEUX){toast(MSG_CLE_JEUX);return null}
   toast('Vérification de la pull request…');
+  const a=DB.agents.get(m.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
   const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
-  let p,f;try{[p,f]=await Promise.all([api(base),api(base+'/files?per_page=100')])}catch(e){toast(MSG[e.code]||MSG.http);return}
-  if(p.status!==200){toast(p.status===404?'Pull request introuvable : la clé a-t-elle accès à ce dépôt ?':MSG.http);return}
-  const a=DB.agents.get(m.agent),j=DB.jeux.get(m.jeu),fichiers=A(f.j).map(o=>S(o.filename)),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
-  const hors=dos.length?fichiers.filter(n=>!dos.some(d=>n.startsWith(d.replace(/^\.?\//,'')))):[];
-  const pb=[];const tete=S(p.j.head&&p.j.head.ref),baseRef=S(p.j.base&&p.j.base.ref),auteur=S(p.j.user&&p.j.user.login);
-  if(hors.length)pb.push(pl(hors.length,'fichier hors des dossiers autorisés','fichiers hors des dossiers autorisés'));
-  if(fichiers.length&&a&&!acts.includes('ecrire'))pb.push(a.nom+' n’a pas le droit de modifier le code');
-  if(a&&!acts.includes('pr'))pb.push(a.nom+' n’a pas le droit d’ouvrir des pull requests');
-  if(a&&a.compteGithub&&auteur.toLowerCase()!==a.compteGithub.toLowerCase())pb.push('auteur @'+auteur+' au lieu de @'+a.compteGithub);
-  if(m.branche&&tete!==m.branche)pb.push('branche « '+tete+' » au lieu de « '+m.branche+' »');
-  if(j&&j.depot&&(x[1]+'/'+x[2]).toLowerCase()!==j.depot.toLowerCase())pb.push('dépôt '+x[1]+'/'+x[2]+' au lieu de '+j.depot);
-  if(p.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
-  const L=lot();L.garder('missions',m);
-  m.preuves.verif={date:Date.now(),ok:!pb.length,base:baseRef,tete,auteur,fichiers:fichiers.length,horsPerimetre:hors.slice(0,50),problemes:pb};
-  msgMission(m,'a','Contrôle de la pull request : '+(pb.length?pb.join(' ; '):'conforme au périmètre'));marquer('missions',m.id);rendre();majTiroir(true);
-  toast(pb.length?'Problèmes détectés : voir les preuves':'Pull request conforme au périmètre',()=>L.annuler());
+  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[];
+  try{
+    const p=await apiJeu(base);
+    if(p.status!==200){statut='incomplet';pb.push(p.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':p.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+p.status)}
+    else{
+      tete=S(p.j.head&&p.j.head.ref);baseRef=S(p.j.base&&p.j.base.ref);auteur=S(p.j.user&&p.j.user.login);commit=S(p.j.head&&p.j.head.sha);attendus=N(p.j.changed_files,NaN);
+      const f=await fichiersPR(base,attendus);fichiers=f.L;
+      if(!f.complet){statut='incomplet';pb.push('liste des fichiers non récupérée en entier : '+f.erreur+'. Validation refusée.')}
+      const noms=fichiers.flatMap(o=>[S(o.filename),S(o.previous_filename)]).filter(Boolean);
+      hors=dos.length?[...new Set(noms.filter(n=>!dansDossiers(n,dos)))]:[];
+      if(hors.length)pb.push(pl(hors.length,'fichier hors des dossiers autorisés','fichiers hors des dossiers autorisés'));
+      if(fichiers.length&&a&&!acts.includes('ecrire'))pb.push(a.nom+' n’a pas le droit de modifier le code');
+      if(a&&!acts.includes('pr'))pb.push(a.nom+' n’a pas le droit d’ouvrir des pull requests');
+      if(a&&a.compteGithub&&auteur.toLowerCase()!==a.compteGithub.toLowerCase())pb.push('auteur @'+auteur+' au lieu de @'+a.compteGithub);
+      if(m.branche&&tete!==m.branche)pb.push('branche « '+tete+' » au lieu de « '+m.branche+' »');
+      if(j&&j.depot&&(x[1]+'/'+x[2]).toLowerCase()!==j.depot.toLowerCase())pb.push('dépôt '+x[1]+'/'+x[2]+' au lieu de '+j.depot);
+      if(p.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
+      if(statut==='ok'&&pb.length)statut='probleme';
+    }
+  }catch(e){statut='incomplet';pb.push((MSG[e&&e.code]||MSG.http)+' Validation refusée.')}
+  const L=lot();L.garder('missions',m);const t=vivant('taches',m.tache);if(t)L.garder('taches',t);
+  m.preuves.verif=X(m.preuves.verif,{date:Date.now(),ok:statut==='ok',statut,commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:pb});
+  let change=false;if(m.type==='production'&&commit&&commit!==m.preuves.commit){m.preuves.commit=commit;m.preuves.commits=uniq([...m.preuves.commits,commit]);change=true}
+  if(m.type==='audit'&&commit&&m.cible&&m.cible.commit&&commit!==m.cible.commit)pb.push('le commit de la pull request a changé depuis le début de l’audit');
+  msgMission(m,'a','Contrôle de la pull request : '+(statut==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés)':statut==='incomplet'?'INCOMPLET — '+pb.join(' ; '):pb.join(' ; ')));marquer('missions',m.id);
+  if(change&&t)invaliderAudits(t,'le commit de la pull request a changé ('+commit.slice(0,10)+')',L);
+  rendre();majTiroir(true);
+  toast(statut==='ok'?'Pull request conforme au périmètre':statut==='incomplet'?'Vérification incomplète : validation refusée':'Problèmes détectés : voir les preuves',()=>L.annuler());
+  return m.preuves.verif;
+}
+/* séparation des droits : la clé d'écriture ne doit voir que studio-pilotage ; la clé de lecture, les jeux */
+async function verifierDroits(){
+  if(!CFG||CFG.local){toast('Reliez d’abord GitHub.');return null}
+  modal('Vérifier les droits des clés','<p class="busy">Vérification auprès de GitHub…</p>');
+  const res=[],ok=(t)=>res.push({ok:true,t}),ko=(t)=>res.push({ok:false,t});
+  const jeux=vivants('jeux').filter(j=>j.depot),chemin=d=>'/repos/'+d.split('/').map(encodeURIComponent).join('/');
+  try{
+    const r=await api(R());r.status===200?ok('Clé d’écriture : accès au dépôt des données '+CFG.owner+'/'+CFG.repo+'.'):ko('Clé d’écriture : pas d’accès au dépôt des données (code '+r.status+').');
+    for(const j of jeux){const x=await api(chemin(j.depot));x.status===200?ko('Clé d’écriture : elle a aussi accès à '+j.depot+'. Retirez ce dépôt de la clé d’écriture (Repository access).'):ok('Clé d’écriture : pas d’accès à '+j.depot+' (normal).')}
+    if(!TOKEN_JEUX)ko('Aucune clé de lecture des jeux : la lecture des dépôts des jeux est désactivée.');
+    else{
+      for(const j of jeux){const x=await api(chemin(j.depot),null,TOKEN_JEUX);x.status===200?ok('Clé de lecture : accès à '+j.depot+'.'):ko('Clé de lecture : pas d’accès à '+j.depot+' (code '+x.status+').')}
+      const y=await api(R(),null,TOKEN_JEUX);y.status===200?ko('Clé de lecture : elle a aussi accès au dépôt des données. Retirez-le de la clé de lecture.'):ok('Clé de lecture : pas d’accès au dépôt des données (normal).');
+    }
+  }catch(e){ko(MSG[e&&e.code]||MSG.http)}
+  if($('#modal').hidden)return res;
+  $('#mbody').innerHTML=`<div class="rows">${res.map(x=>`<div class="rowi"><span class="chip ${x.ok?'q-PASS':'q-FAIL'}">${x.ok?'OK':'À corriger'}</span><div class="tl"><small style="color:var(--ink);font-size:.95rem;white-space:normal">${esc(x.t)}</small></div></div>`).join('')}</div><p class="hint">Limite : GitHub ne permet pas à l’appli de lire les permissions exactes d’une clé. Vérifiez sur GitHub que la clé de lecture n’a que des droits « Read-only ».</p><p class="err" id="m-err"></p>`;
+  return res;
 }
 /* ================= glisser-déposer (souris et doigt) ================= */
 let drag=null,aRendre=false,justeGlisse=false;const ph=document.createElement('div');ph.className='phd';
@@ -1326,7 +1523,7 @@ async function action(a,el,e){
     case 'mc-annuler':if(tir)commande(tir,'annuler');break;
     case 'm-deverrou':if(tir)commande(tir,'deverrouiller');break;
     case 'mc-corriger':if(tir){const x=val('m-corr');if(!x){toast('Écrivez ce qu’il faut corriger.');break}commande(tir,'corriger',x)}break;
-    case 'mc-audit':if(tir){const t=vivant('taches',tir.tache);if(!t)break;if(t.etape!=='audit'&&!peutAller(t,'audit')){t.etape='audit';marquer('taches',t.id)}const L=lot(),m=lancerAudit(t,'manuel',L);rendre(true);majTiroir(true);toast(m&&typeof m!=='string'?'Audit confié à '+agentNom(m.agent):'Aucun autre agent disponible et autorisé pour auditer.',m&&typeof m!=='string'?()=>L.annuler():null)}break;
+    case 'mc-audit':if(tir){const t=vivant('taches',tir.tache);if(!t)break;if(t.etape!=='audit'&&!peutAller(t,'audit')){t.etape='audit';marquer('taches',t.id)}const L=lot(),m=lancerAudit(t,'manuel',L);rendre(true);majTiroir(true);toast(m&&typeof m!=='string'?'Audit confié à '+agentNom(m.agent):typeof m==='string'?m:'Aucun autre agent disponible et autorisé pour auditer.',m&&typeof m!=='string'?()=>L.annuler():null)}break;
     case 'm-verif':if(tir)verifierPR(tir);break;
     case 'm-rapport':if(tir){const txt=val('r-txt');if(!txt){toast('Collez d’abord le rapport de l’agent.');break}let res=($('#drawer input[name=r-res]:checked')||{}).value;if(!res){const mm=/R[ÉE]SULTAT\s*:\s*(PASS|FAIL|BLOCKED)/i.exec(txt);res=mm&&mm[1].toUpperCase()}if(!res){toast('Choisissez le résultat : PASS, FAIL ou BLOCKED.');break}rapport(tir,txt,res)}break;
     /* liste : actions groupées */
@@ -1346,6 +1543,8 @@ async function action(a,el,e){
     case 'cb-purge':{purger(el.dataset.c,el.dataset.id);rendre(true);corbeille();toast('Supprimé définitivement');break}
     case 'relier':ecranGitHub(true);break;
     case 'cle':changerCle();break;
+    case 'cle-jeux':changerCleJeux();break;
+    case 'droits':verifierDroits();break;
     case 'appareil':ajouterAppareil();break;
     case 'mdp':changerMdp();break;
     case 'oublier':modal('Oublier cet appareil ?','<p>La clé GitHub et la copie locale des données seront effacées de cet appareil. Vos données restent dans le dépôt GitHub : vous pourrez les retrouver en ajoutant cet appareil à nouveau.</p>'+(META.dirty.size||META.del.size?'<p class="callout warn">Attention : des modifications n’ont pas encore été envoyées sur GitHub. Elles seront perdues.</p>':''),()=>{lsDel(LS_CFG);lsDel(LS_DATA);location.hash='';location.reload()},'Oublier cet appareil',true);break;
@@ -1430,7 +1629,7 @@ document.addEventListener('change',async e=>{
   }else{
     if(t.dataset.mf==='agent'){const a=vivant('agents',t.value);if(!a)return;const p=tir.type==='audit'?prodCourante(vivant('taches',tir.tache)||{id:''}):null;if(!autorise(a,tir.jeu)||p&&p.agent===a.id){toast(p&&p.agent===a.id?'L’auditeur doit être différent du producteur.':'Ce jeu n’est pas dans le périmètre de '+a.nom+'.');t.value=tir.agent;return}const L=lot();L.garder('missions',tir);tir.agent=a.id;msgMission(tir,'a','Mission confiée à '+a.nom);const tk=vivant('taches',tir.tache);if(tk&&tir.type==='production'){L.garder('taches',tk);tk.responsable=a.id;marquer('taches',tk.id)}marquer('missions',tir.id);rendre();majTiroir(true);toast('Mission confiée à '+a.nom,()=>L.annuler())}
     else if(t.dataset.mf==='priorite'){tir.priorite=t.value;msgMission(tir,'a','Priorité : '+nomDe(PRI,t.value));marquer('missions',tir.id);rendre();majTiroir(true)}
-    else if(t.dataset.mf){viderPlans();rendre()}
+    else if(t.dataset.mf){viderPlans();if(tir.type==='production'&&['pr','branche'].includes(t.dataset.mf)){const tt=vivant('taches',tir.tache);if(tt&&invaliderAudits(tt,(t.dataset.mf==='pr'?'lien de pull request':'branche')+' de la production modifié'))toast('Le travail a changé : les audits en cours sont périmés.')}rendre();majTiroir(true)}
   }
 });
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(enAttente){const ae=document.activeElement;if(!(ae&&page().contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')))rendre(true)}},0)});
@@ -1465,22 +1664,28 @@ async function creerMdp(){
   ecranGitHub(false);
 }
 function guideCle(owner){
-  const tok='https://github.com/settings/personal-access-tokens/new?name=Demandes+de+jeux&description=Appli+Demandes+de+jeux&expires_in=366&contents=write&pull_requests=read'+(owner?'&target_name='+encodeURIComponent(owner):'');
+  const tok='https://github.com/settings/personal-access-tokens/new?name=Demandes+de+jeux+-+donnees&description=Ecriture+sur+studio-pilotage+uniquement&expires_in=366&contents=write'+(owner?'&target_name='+encodeURIComponent(owner):'');
   const rep='https://github.com/new?name=studio-pilotage&visibility=private&description=Donn%C3%A9es+de+Demandes+de+jeux';
-  return `<details><summary><b>Comment créer la clé GitHub ?</b></summary><ol class="steps" style="margin-top:.8rem"><li>Si ce n’est pas déjà fait, créez le dépôt privé : <a href="${rep}" target="_blank" rel="noopener">ouvrir GitHub : nouveau dépôt</a> (nom <b>studio-pilotage</b>, <b>Private</b>).</li><li><a href="${tok}" target="_blank" rel="noopener">Ouvrir GitHub : nouvelle clé</a>. Le nom, la durée (1 an) et les droits sont déjà remplis.</li><li>Dans <b>Repository access</b>, choisissez <b>Only select repositories</b>, puis cochez <b>studio-pilotage</b>. Ajoutez aussi les dépôts de vos jeux pour voir leurs branches, commits et pull requests.</li><li>Vérifiez dans <b>Permissions</b> : <b>Contents : Read and write</b> et <b>Pull requests : Read-only</b>.</li><li>Touchez <b>Generate token</b> et copiez la clé (elle commence par <b>github_pat_</b>, elle ne s’affiche qu’une fois). Collez-la ci-dessous.</li></ol></details>`;
+  return `<details><summary><b>Comment créer la clé d’écriture (dépôt des données) ?</b></summary><ol class="steps" style="margin-top:.8rem"><li>Si ce n’est pas déjà fait, créez le dépôt privé : <a href="${rep}" target="_blank" rel="noopener">ouvrir GitHub : nouveau dépôt</a> (nom <b>studio-pilotage</b>, <b>Private</b>).</li><li><a href="${tok}" target="_blank" rel="noopener">Ouvrir GitHub : nouvelle clé</a>. Le nom, la durée (1 an) et le droit sont déjà remplis.</li><li>Dans <b>Repository access</b>, choisissez <b>Only select repositories</b>, puis cochez <b>uniquement studio-pilotage</b>. Ne cochez <b>aucun</b> dépôt de jeu.</li><li>Vérifiez dans <b>Permissions</b> : <b>Contents : Read and write</b>, et rien d’autre.</li><li>Touchez <b>Generate token</b> et copiez la clé (elle commence par <b>github_pat_</b>, elle ne s’affiche qu’une fois). Collez-la ci-dessus.</li></ol></details>`;
+}
+function guideCleJeux(owner){
+  const tok='https://github.com/settings/personal-access-tokens/new?name=Demandes+de+jeux+-+lecture+des+jeux&description=Lecture+seule+des+depots+des+jeux&expires_in=366&contents=read&pull_requests=read'+(owner?'&target_name='+encodeURIComponent(owner):'');
+  return `<details><summary><b>Comment créer la clé de lecture des jeux ?</b></summary><ol class="steps" style="margin-top:.8rem"><li><a href="${tok}" target="_blank" rel="noopener">Ouvrir GitHub : nouvelle clé</a>. Le nom, la durée et les droits en lecture sont déjà remplis.</li><li>Dans <b>Repository access</b>, choisissez <b>Only select repositories</b>, puis cochez <b>les dépôts de vos jeux</b>. Ne cochez <b>pas</b> studio-pilotage.</li><li>Vérifiez dans <b>Permissions</b> : <b>Contents : Read-only</b> et <b>Pull requests : Read-only</b>. Aucun droit « Read and write ».</li><li>Touchez <b>Generate token</b>, copiez la clé et collez-la ci-dessus.</li></ol><p class="hint">Cette clé est facultative : sans elle, l’appli fonctionne mais ne peut ni afficher les branches et pull requests des jeux, ni vérifier une pull request.</p></details>`;
 }
 function ecranGitHub(depuisApp){
   const o=CFG.owner||ghOwnerGuess();
   const html=LOGO+`<h1 class="gtitle">Relier GitHub</h1>${depuisApp?'':'<div class="steps-dots" aria-hidden="true"><i class="on"></i><i class="on"></i></div><p class="m0"><b>Étape 2 sur 2 :</b> indiquez où ranger les données.</p>'}<p class="hint m0">Les jeux, tâches, missions et rapports seront rangés dans votre dépôt privé, en fichiers que les agents pourront lire. Vous les retrouverez sur votre téléphone.</p>
   <div class="two"><div class="frow"><label for="g-owner">Votre nom GitHub</label><input id="g-owner" value="${esc(o)}" autocomplete="off" spellcheck="false"></div><div class="frow"><label for="g-repo">Dépôt des données</label><input id="g-repo" value="${esc(CFG.repo||'studio-pilotage')}" autocomplete="off" spellcheck="false"></div></div>
-  <div class="frow"><label for="g-tok">Clé d’accès GitHub</label><input id="g-tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCle(o)}<p class="err" id="g-err"></p><button class="btn wide" type="button" data-act="g-connecter">Relier GitHub</button>${depuisApp?'<button class="btn wide line" type="button" data-act="g-local">Annuler</button>':'<button class="btn wide line" type="button" data-act="g-local">Plus tard : utiliser seulement sur cet appareil</button>'}`;
+  <div class="frow"><label for="g-tok">Clé d’écriture (dépôt des données uniquement)</label><input id="g-tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCle(o)}<div class="frow"><label for="g-tokj">Clé de lecture des jeux (facultative)</label><input id="g-tokj" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCleJeux(o)}<p class="err" id="g-err"></p><button class="btn wide" type="button" data-act="g-connecter">Relier GitHub</button>${depuisApp?'<button class="btn wide line" type="button" data-act="g-local">Annuler</button>':'<button class="btn wide line" type="button" data-act="g-local">Plus tard : utiliser seulement sur cet appareil</button>'}`;
   gate(html);
 }
 async function connecter(){
-  const owner=val('g-owner'),repo=val('g-repo'),tok=val('g-tok');
+  const owner=val('g-owner'),repo=val('g-repo'),tok=val('g-tok'),tokj=val('g-tokj');
   if(!/^[A-Za-z0-9-]{1,39}$/.test(owner))return gerr('Nom GitHub invalide (lettres, chiffres et tirets).');
   if(!/^[A-Za-z0-9._-]{1,100}$/.test(repo))return gerr('Nom de dépôt invalide.');
   if(tok.length<20)return gerr('Collez la clé créée sur GitHub (elle commence par github_pat_).');
+  if(tokj&&tokj.length<20)return gerr('La clé de lecture des jeux semble incomplète.');
+  if(tokj&&tokj===tok)return gerr('Utilisez deux clés différentes : l’une écrit dans les données, l’autre lit seulement les jeux.');
   busy(true,'Vérification auprès de GitHub…');
   let r;try{r=await api('/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo),null,tok)}catch(e){busy(false);return gerr(MSG.net)}
   busy(false);
@@ -1488,8 +1693,11 @@ async function connecter(){
   if(r.status===404)return gerr('Dépôt introuvable : vérifiez le nom, et que la clé a bien accès à ce dépôt (Repository access).');
   if(r.status!==200)return gerr(MSG.http);
   if(r.j&&r.j.private===false)return gerr(MSG.public);
+  if(tokj){busy(true,'Vérification de la clé de lecture…');let q;try{q=await api('/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo),null,tokj)}catch(e){busy(false);return gerr(MSG.net)}busy(false);
+    if(q.status===401)return gerr('GitHub refuse la clé de lecture des jeux.');
+    if(q.status===200)return gerr('La clé de lecture des jeux a aussi accès au dépôt des données. Créez-la avec seulement les dépôts des jeux (Only select repositories).')}
   const autre=CFG.owner&&(CFG.owner!==owner||CFG.repo!==repo);
-  CFG.owner=owner;CFG.repo=repo;CFG.branch=S(r.j&&r.j.default_branch)||'main';CFG.tok=await chiffrer(KEY,tok);CFG.local=false;sauverCfg();TOKEN=tok;
+  CFG.owner=owner;CFG.repo=repo;CFG.branch=S(r.j&&r.j.default_branch)||'main';CFG.tok=await chiffrer(KEY,tok);CFG.tokJ=tokj?await chiffrer(KEY,tokj):null;CFG.local=false;sauverCfg();TOKEN=tok;TOKEN_JEUX=tokj;
   if(autre){META.sha={};META.base={};META.del.clear()}
   for(const c of COLS)for(const id of DB[c].keys())if(!META.sha[pathOf(c,id)]){META.dirty.add(pathOf(c,id))}
   persisterNow();ouvrirApp();sync(true);
@@ -1500,16 +1708,28 @@ function ecranVerrou(){
 async function deverrouiller(){
   const pw=$('#g-pw').value;if(!pw)return gerr('Tapez votre mot de passe.');
   busy(true,'Ouverture…');
-  try{const k=await kdf(pw,CFG.salt,CFG.iter||ITER);if(await dechiffrer(k,CFG.chk)!=='dj-ok')throw 0;KEY=k;TOKEN=CFG.tok?await dechiffrer(k,CFG.tok):''}catch(e){busy(false);KEY=null;return gerr('Mot de passe incorrect.')}
+  try{const k=await kdf(pw,CFG.salt,CFG.iter||ITER);if(await dechiffrer(k,CFG.chk)!=='dj-ok')throw 0;KEY=k;TOKEN=CFG.tok?await dechiffrer(k,CFG.tok):'';TOKEN_JEUX=CFG.tokJ?await dechiffrer(k,CFG.tokJ):''}catch(e){busy(false);KEY=null;return gerr('Mot de passe incorrect.')}
   await chargerData();ouvrirApp();sync();
 }
-async function verrouiller(){viderPlans();fermerTiroir();await persisterNow();KEY=null;TOKEN='';viderDB();$('#more').hidden=true;fermerModal();ecranVerrou()}
+async function verrouiller(){viderPlans();fermerTiroir();await persisterNow();KEY=null;TOKEN='';TOKEN_JEUX='';viderDB();$('#more').hidden=true;fermerModal();ecranVerrou()}
 async function changerCle(){
-  modal('Changer la clé GitHub',`<p class="m0">Dépôt : <b>${esc(CFG.owner+'/'+CFG.repo)}</b></p><div class="frow"><label for="k-tok">Nouvelle clé d’accès</label><input id="k-tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCle(CFG.owner)}`,async()=>{
+  modal('Changer la clé d’écriture',`<p class="m0">Dépôt des données : <b>${esc(CFG.owner+'/'+CFG.repo)}</b></p><div class="frow"><label for="k-tok">Nouvelle clé d’écriture</label><input id="k-tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCle(CFG.owner)}`,async()=>{
     const tok=val('k-tok');if(tok.length<20)return 'Collez la clé créée sur GitHub.';
     let r;try{r=await api(R(),null,tok)}catch(e){return MSG.net}
     if(r.status===401)return 'GitHub refuse cette clé.';if(r.status===404)return 'Cette clé n’a pas accès au dépôt '+CFG.owner+'/'+CFG.repo+'.';if(r.status!==200)return MSG.http;
-    TOKEN=tok;CFG.tok=await chiffrer(KEY,tok);sauverCfg();sync(true);toast('Clé enregistrée');
+    if(tok===TOKEN_JEUX)return 'Cette clé est déjà votre clé de lecture des jeux : utilisez deux clés différentes.';
+    TOKEN=tok;CFG.tok=await chiffrer(KEY,tok);sauverCfg();sync(true);toast('Clé d’écriture enregistrée');
+  });
+}
+async function changerCleJeux(){
+  modal('Clé de lecture des jeux',`<p class="m0">Cette clé sert seulement à <b>lire</b> les dépôts des jeux (branches, commits, pull requests). Elle ne doit avoir que des droits « Read-only ».</p><div class="frow"><label for="k-tokj">Clé de lecture des jeux</label><input id="k-tokj" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCleJeux(CFG.owner)}${TOKEN_JEUX?'<label class="chk"><input type="checkbox" id="k-sup"> Retirer la clé de lecture de cet appareil</label>':''}`,async()=>{
+    if($('#k-sup')&&$('#k-sup').checked){TOKEN_JEUX='';CFG.tokJ=null;sauverCfg();viderGh();rendre(true);toast('Clé de lecture retirée');return}
+    const tok=val('k-tokj');if(tok.length<20)return 'Collez la clé créée sur GitHub.';
+    if(tok===TOKEN)return 'Cette clé est votre clé d’écriture : créez une clé à part, en lecture seule.';
+    let r;try{r=await api(R(),null,tok)}catch(e){return MSG.net}
+    if(r.status===401)return 'GitHub refuse cette clé.';
+    if(r.status===200)return 'Cette clé a accès au dépôt des données '+CFG.owner+'/'+CFG.repo+' : retirez-le de la clé (Repository access) pour qu’elle ne serve qu’à lire les jeux.';
+    TOKEN_JEUX=tok;CFG.tokJ=await chiffrer(KEY,tok);sauverCfg();viderGh();rendre(true);toast('Clé de lecture des jeux enregistrée');
   });
 }
 async function changerMdp(){
@@ -1518,12 +1738,12 @@ async function changerMdp(){
     try{const k=await kdf(o,CFG.salt,CFG.iter||ITER);if(await dechiffrer(k,CFG.chk)!=='dj-ok')throw 0}catch(e){return 'Mot de passe actuel incorrect.'}
     if(a.length<8)return 'Le nouveau mot de passe doit faire au moins 8 caractères.';if(a!==b)return 'Les deux nouveaux mots de passe ne sont pas identiques.';
     const salt=u8b64(rand(16)),k=await kdf(a,salt,ITER);
-    CFG.salt=salt;CFG.iter=ITER;CFG.chk=await chiffrer(k,'dj-ok');CFG.tok=TOKEN?await chiffrer(k,TOKEN):null;KEY=k;sauverCfg();await persisterNow();toast('Mot de passe changé. Les QR codes créés avant ne marchent plus.');
+    CFG.salt=salt;CFG.iter=ITER;CFG.chk=await chiffrer(k,'dj-ok');CFG.tok=TOKEN?await chiffrer(k,TOKEN):null;CFG.tokJ=TOKEN_JEUX?await chiffrer(k,TOKEN_JEUX):null;KEY=k;sauverCfg();await persisterNow();toast('Mot de passe changé. Les QR codes créés avant ne marchent plus.');
   });
 }
 function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p class="err">QR code indisponible : utilisez le lien.</p>'}}
 function ajouterAppareil(){
-  const info={o:CFG.owner,r:CFG.repo,b:CFG.branch||'',s:CFG.salt,i:CFG.iter||ITER,t:CFG.tok};
+  const info={o:CFG.owner,r:CFG.repo,b:CFG.branch||'',s:CFG.salt,i:CFG.iter||ITER,t:CFG.tok,tj:CFG.tokJ||null};
   const lien=location.origin+location.pathname+'#rejoindre='+b64url(btoa(JSON.stringify(info)));
   modal('Ajouter un appareil',`<ol class="steps"><li>Sur l’autre appareil (votre téléphone), ouvrez l’appareil photo et visez ce QR code.</li><li>Touchez le lien qui apparaît : l’appli s’ouvre.</li><li>Tapez <b>le même mot de passe</b> qu’ici. C’est tout.</li></ol><div class="qr">${qrSvg(lien)}</div><p class="callout warn small">Ne montrez jamais ce QR code : avec lui et votre mot de passe, on peut ouvrir vos données. Sur l’autre appareil, ne continuez que si le dépôt affiché est bien <b>${esc(CFG.owner+'/'+CFG.repo)}</b>.</p><details><summary class="small">Pas d’appareil photo ? Copier le lien</summary><p class="secret small" style="font-weight:400;letter-spacing:0;text-align:left">${esc(lien)}</p></details>`);
 }
@@ -1533,9 +1753,9 @@ function ecranRejoindre(info){
 let REJ=null;
 async function rejoindre(){
   const pw=$('#g-pw').value;if(!pw)return gerr('Tapez le mot de passe.');busy(true,'Ouverture…');
-  try{const k=await kdf(pw,REJ.s,REJ.i||ITER);const tok=await dechiffrer(k,REJ.t);
+  try{const k=await kdf(pw,REJ.s,REJ.i||ITER);const tok=await dechiffrer(k,REJ.t),tokj=REJ.tj?await dechiffrer(k,REJ.tj):'';
     const autre=CFG&&(CFG.owner!==REJ.o||CFG.repo!==REJ.r);
-    CFG={v:1,salt:REJ.s,iter:REJ.i||ITER,chk:await chiffrer(k,'dj-ok'),tok:REJ.t,local:false,owner:REJ.o,repo:REJ.r,branch:REJ.b||''};sauverCfg();KEY=k;TOKEN=tok;
+    CFG={v:1,salt:REJ.s,iter:REJ.i||ITER,chk:await chiffrer(k,'dj-ok'),tok:REJ.t,tokJ:REJ.tj||null,local:false,owner:REJ.o,repo:REJ.r,branch:REJ.b||''};sauverCfg();KEY=k;TOKEN=tok;TOKEN_JEUX=tokj;
     if(autre)lsDel(LS_DATA);
     await chargerData();
   }catch(e){busy(false);return gerr('Mot de passe incorrect.')}
@@ -1564,4 +1784,17 @@ function demarrage(){
 }
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 demarrage();
+/* ================= accès pour les tests automatiques =================
+   Uniquement sur cet ordinateur (localhost) avec « ?tests » dans l'adresse : jamais sur le site publié. */
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]tests(=|&|$)/.test(location.search)){
+  window.DJT={DB,META,APPV,PROTO_V,PROTOCOLE,MS,ACTIVES,
+    get CFG(){return CFG},get TOKEN(){return TOKEN},get TOKEN_JEUX(){return TOKEN_JEUX},
+    nJeu,nTache,nMission,nAgent,nStudio,nQ,X,
+    creerJeu,creerTache,marquer,retirer,restaurer,purger,vivant,vivants,missionsDe,prodCourante,auditsDe,auditActif,auditValide,auditCourant,correspond,cibleDe,runCourant,
+    depsBloquantes,depsCassees,peutAller,changerEtapeTache,attribuer,attributionAuto,lancerAudit,rapport,commande,relancer,invaliderAudits,validerTache,renvoyerProduction,validations,preuveBloquante,consignes,
+    normDossier,dansDossiers,fichiersPR,verifierPR,verifierDroits,
+    fusionner,merge3,sync,persisterNow,rendre,fermerModal,
+    /* synchronise et attend la fin (plus rien à envoyer) */
+    async synchro(){for(let i=0;i<120;i++){clearTimeout(SY.timer);if(!SY.run&&!SY.again){await sync();if(!SY.run&&!SY.again&&!META.dirty.size&&!META.del.size)return true}await sleep(100)}return false}};
+}
 }

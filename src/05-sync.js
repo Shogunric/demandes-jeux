@@ -3,7 +3,7 @@ const SY={st:'off',msg:'',at:0,run:false,again:false,timer:null};
 const R=()=>'/repos/'+encodeURIComponent(CFG.owner)+'/'+encodeURIComponent(CFG.repo);
 const encP=p=>p.split('/').map(encodeURIComponent).join('/');
 function erreur(code,st){const e=new Error(code);e.code=code;e.st=st;return e}
-const MSG={net:'Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule.',auth:'Clé GitHub refusée ou expirée : Réglages → « Changer la clé ».',perm:'La clé n’a pas le droit d’écrire dans le dépôt : sur GitHub, donnez-lui « Contents : Read and write » sur studio-pilotage.',norepo:'Dépôt introuvable : vérifiez son nom et que la clé y a bien accès.',rate:'GitHub limite les demandes : nouvel essai dans quelques minutes.',http:'GitHub a répondu une erreur inattendue : nouvel essai bientôt.',public:'Ce dépôt est PUBLIC : tout le monde pourrait lire vos données. Sur GitHub, rendez-le privé (Settings → Danger Zone → Change visibility).'};
+const MSG={net:'Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule.',auth:'Clé d’écriture GitHub refusée ou expirée : Réglages → GitHub → « Changer la clé d’écriture ».',perm:'La clé n’a pas le droit d’écrire dans le dépôt : sur GitHub, donnez-lui « Contents : Read and write » sur studio-pilotage.',norepo:'Dépôt introuvable : vérifiez son nom et que la clé y a bien accès.',rate:'GitHub limite les demandes : nouvel essai dans quelques minutes.',http:'GitHub a répondu une erreur inattendue : nouvel essai bientôt.',public:'Ce dépôt est PUBLIC : tout le monde pourrait lire vos données. Sur GitHub, rendez-le privé (Settings → Danger Zone → Change visibility).'};
 /* appel à l'API GitHub ; respecte « Retry-After » une fois en cas de limitation */
 async function api(path,opt,tok){
   opt=opt||{};
@@ -30,7 +30,13 @@ function merge3(base,loc,rem,locGagne){
   if(base!==undefined&&egal(rem,base))return loc;
   if(objPlat(loc)&&objPlat(rem)){
     const b=objPlat(base)?base:undefined,out={};
-    for(const k of new Set([...Object.keys(rem),...Object.keys(loc)])){const v=merge3(b?b[k]:undefined,loc[k],rem[k],locGagne);if(v!==undefined)out[k]=v}
+    const has=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+    for(const k of new Set([...Object.keys(rem),...Object.keys(loc)])){
+      const hB=has(b,k),hL=has(loc,k),hR=has(rem,k);
+      /* champ ajouté d'un seul côté (par exemple par l'orchestrateur) : toujours conservé */
+      if(!hB&&!hL){out[k]=rem[k];continue}
+      if(!hB&&!hR){out[k]=loc[k];continue}
+      const v=merge3(hB?b[k]:undefined,loc[k],rem[k],locGagne);if(v!==undefined)out[k]=v}
     return out;
   }
   const lI=listeIds(loc)||Array.isArray(loc)&&!loc.length,rI=listeIds(rem)||Array.isArray(rem)&&!rem.length;

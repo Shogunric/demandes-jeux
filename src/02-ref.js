@@ -5,7 +5,7 @@ const AVC=['#8FC1DE','#E3A92B','#7F9F84','#E39B9B','#D4704A','#A99BD1','#C9B28A'
 const col=k=>COUL[k]||COUL.sable;
 const EJ=[{id:'demande',nom:'Nouvelle demande',c:'ciel'},{id:'etude',nom:'En étude',c:'moutarde'},{id:'validee',nom:'Validée',c:'sauge'},{id:'conception',nom:'Conception',c:'rose'},{id:'dev',nom:'Développement',c:'terracotta'},{id:'tests',nom:'Tests',c:'lavande'},{id:'publie',nom:'Publié',c:'foret'}];
 const ET=[{id:'backlog',nom:'Backlog',c:'sable'},{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'},{id:'validation',nom:'Validation',c:'moutarde'},{id:'termine',nom:'Terminé',c:'foret'}];
-const MS=[{id:'a_faire',nom:'Préparée',c:'ciel'},{id:'prete',nom:'Lancée',c:'sauge'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'pause',nom:'En pause',c:'sable'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'}];
+const MS=[{id:'a_faire',nom:'À lancer',c:'ciel'},{id:'prete',nom:'En file',c:'sauge'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'pause',nom:'En pause',c:'sable'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'},{id:'obsolete',nom:'Périmée',c:'sable'}];
 const ACTIVES=['a_faire','prete','en_cours','pause','rapport','bloquee'];
 const MTYPES=[{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'}];
 const CATS=['Personnages','Animations','Vêtements','Équipements','Véhicules','Bâtiments','Environnements','Composants Unity','Interface','Audio'];
