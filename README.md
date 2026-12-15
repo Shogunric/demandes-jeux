@@ -33,6 +33,10 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `vendor/qrcode.js` : QR code pour ajouter un appareil (bibliothèque MIT de Kazuhiko Arase)
 - `fonts/` : police DM Sans (licence SIL Open Font License)
 
+## Version 1.0.1
+
+Nouvelle icône « ForSure ».
+
 ## Version 1.0.0
 
 Première version : pilotage complet sans serveur. L'orchestrateur viendra plus tard lire et écrire les mêmes fichiers.
