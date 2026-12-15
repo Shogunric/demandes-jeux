@@ -1,10 +1,11 @@
 /* Demandes de jeux — pilotage de la production des jeux, sans serveur.
-   Les données vivent dans un dépôt GitHub PRIVÉ, en fichiers JSON lisibles par les agents et le futur orchestrateur
-   (voir LISEZMOI-AGENTS.md, écrit automatiquement dans ce dépôt). La clé GitHub est chiffrée sur l'appareil
-   avec le mot de passe (AES-256-GCM, clé dérivée par PBKDF2-SHA-256). */
+   Les données vivent dans un dépôt GitHub PRIVÉ, en fichiers JSON lisibles par les agents et l'orchestrateur
+   (voir LISEZMOI-AGENTS.md, écrit automatiquement dans ce dépôt). La clé GitHub et la copie locale des données
+   sont chiffrées sur l'appareil avec le mot de passe (AES-256-GCM, clé dérivée par PBKDF2-SHA-256).
+   Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.0.1', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.1.0', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
 /* ================= outils ================= */
 const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -23,6 +24,7 @@ const pl=(n,a,b)=>n+' '+(n>1?b:a);
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const S=v=>typeof v==='string'?v:v==null?'':String(v);
 const N=(v,d)=>Number.isFinite(+v)&&v!==null&&v!==''?+v:(d||0);
 const A=v=>Array.isArray(v)?v:[];
@@ -46,11 +48,16 @@ const AVC=['#8FC1DE','#E3A92B','#7F9F84','#E39B9B','#D4704A','#A99BD1','#C9B28A'
 const col=k=>COUL[k]||COUL.sable;
 const EJ=[{id:'demande',nom:'Nouvelle demande',c:'ciel'},{id:'etude',nom:'En étude',c:'moutarde'},{id:'validee',nom:'Validée',c:'sauge'},{id:'conception',nom:'Conception',c:'rose'},{id:'dev',nom:'Développement',c:'terracotta'},{id:'tests',nom:'Tests',c:'lavande'},{id:'publie',nom:'Publié',c:'foret'}];
 const ET=[{id:'backlog',nom:'Backlog',c:'sable'},{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'},{id:'validation',nom:'Validation',c:'moutarde'},{id:'termine',nom:'Terminé',c:'foret'}];
-const MS=[{id:'a_faire',nom:'À envoyer',c:'ciel'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'}];
+const MS=[{id:'a_faire',nom:'Préparée',c:'ciel'},{id:'prete',nom:'Lancée',c:'sauge'},{id:'en_cours',nom:'En cours',c:'terracotta'},{id:'pause',nom:'En pause',c:'sable'},{id:'rapport',nom:'Rapport reçu',c:'lavande'},{id:'bloquee',nom:'Bloquée',c:'moutarde'},{id:'validee',nom:'Validée',c:'foret'},{id:'refusee',nom:'Annulée',c:'sable'}];
+const ACTIVES=['a_faire','prete','en_cours','pause','rapport','bloquee'];
+const MTYPES=[{id:'production',nom:'Production',c:'terracotta'},{id:'audit',nom:'Audit',c:'lavande'}];
+const CATS=['Personnages','Animations','Vêtements','Équipements','Véhicules','Bâtiments','Environnements','Composants Unity','Interface','Audio'];
+const AST=[{id:'en_cours',nom:'En préparation',c:'ciel'},{id:'valide',nom:'Validé',c:'foret'},{id:'obsolete',nom:'Obsolète',c:'sable'}];
+const MOTEURS=[{id:'claude',nom:'Claude'},{id:'codex',nom:'Codex'},{id:'chatgpt',nom:'ChatGPT'}];
 const PRI=[{id:'basse',nom:'Basse',c:'sauge'},{id:'normale',nom:'Normale',c:'ciel'},{id:'haute',nom:'Haute',c:'moutarde'},{id:'urgente',nom:'Urgente',c:'terracotta'}];
 const PLATS=['Roblox','Unity PC','Téléphone','Navigateur web','Console','Autre'];
 const GENRES=['Action','Aventure','Course','Plateforme','Puzzle','RPG','Simulation','Stratégie','Horreur','Sport','Bac à sable'];
-const COMPS=['Coordination','Game design','Code','Graphismes 3D','Animation','Son','Interface','Tests','Écriture'];
+const COMPS=['Coordination','Game design','Code','Intégration Unity','Graphismes 3D','Animation','Son','Interface','Tests','Écriture'];
 const ACTIONS=[{id:'lire',nom:'Lire le code'},{id:'ecrire',nom:'Modifier le code'},{id:'branche',nom:'Créer des branches'},{id:'pr',nom:'Ouvrir des pull requests'},{id:'fusion',nom:'Fusionner dans la branche principale'},{id:'gdd',nom:'Modifier le cahier des charges'},{id:'build',nom:'Publier une build'}];
 const TYPES=[{id:'claude',nom:'Claude'},{id:'codex',nom:'Codex'},{id:'chatgpt',nom:'ChatGPT'},{id:'humain',nom:'Humain'},{id:'autre',nom:'Autre IA'}];
 const ROLES=['Game Director','Développeur','Concepteur','Graphiste 3D','Animateur','Testeur','Rédacteur'];
@@ -66,29 +73,71 @@ const hc=n=>{let h=0;for(const ch of S(n))h=(h*31+ch.charCodeAt(0))>>>0;return A
 const av=(n,cls)=>`<span class="av${cls?' '+cls:''}" style="--c:${hc(n)}" title="${esc(n)}">${esc(ini(n))}</span>`;
 const ICO={cal:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',sub:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',fus:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><path d="M4 12 20 4l-5 16-3.5-6.5z"/></svg>',ok:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1.1rem;height:1.1rem;color:var(--brand)"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',x:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'};
 
+
+const ICO2={dep:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',alerte:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>',verrou:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:1rem;height:1rem"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>'};
+/* modèle de projet proposé par défaut (dépendances = numéros des tâches de ce modèle, à partir de 0) */
+const MODELE_DEF={id:'standard',nom:'Standard StudioIA',sections:['Direction','Game Design','Technique','Direction artistique','Personnages','Environnement','Équipements','Développement','Audio','Interface','QA','Distribution'],taches:[
+ {s:'Direction',t:'Écrire la vision et les objectifs',c:'Coordination',d:[]},
+ {s:'Direction',t:'Établir la feuille de route',c:'Coordination',d:[0]},
+ {s:'Game Design',t:'Décrire le gameplay et les mécaniques',c:'Game design',d:[0]},
+ {s:'Game Design',t:'Équilibrage',c:'Game design',d:[2]},
+ {s:'Technique',t:'Architecture Unity, packages et dépôt Git',c:'Code',d:[2]},
+ {s:'Direction artistique',t:'Style graphique et références',c:'Game design',d:[0]},
+ {s:'Personnages',t:'Modélisation des personnages',c:'Graphismes 3D',d:[5]},
+ {s:'Personnages',t:'Vêtements des personnages',c:'Graphismes 3D',d:[6]},
+ {s:'Personnages',t:'Rig et animations',c:'Animation',d:[7]},
+ {s:'Environnement',t:'Cartes, bâtiments et végétation',c:'Graphismes 3D',d:[5]},
+ {s:'Équipements',t:'Objets, véhicules et accessoires',c:'Graphismes 3D',d:[5]},
+ {s:'Développement',t:'Programmation du gameplay',c:'Code',d:[2,4]},
+ {s:'Développement',t:'Intégration des assets dans Unity',c:'Intégration Unity',d:[8,9,10,11]},
+ {s:'Audio',t:'Musique et effets sonores',c:'Son',d:[2]},
+ {s:'Interface',t:'HUD, menus et ergonomie',c:'Interface',d:[2,5]},
+ {s:'QA',t:'Tests fonctionnels et performances',c:'Tests',d:[12,13,14]},
+ {s:'Distribution',t:'Builds et publication',c:'Coordination',d:[15]}
+]};
+
 /* ================= normalisation (les fichiers peuvent venir des agents) ================= */
-const nFil=a=>A(a).filter(o=>o&&typeof o==='object').map(o=>({id:S(o.id)||uid(),date:N(o.date),qui:S(o.qui),texte:S(o.texte),type:o.type==='c'?'c':'a'})).slice(-400);
+const nFil=a=>A(a).filter(o=>o&&typeof o==='object').map(o=>({id:S(o.id)||uid(),date:N(o.date),qui:S(o.qui),texte:S(o.texte),type:o.type==='c'?'c':'a',src:S(o.src),run:S(o.run)})).slice(-400);
 const nPri=v=>PRI.some(p=>p.id===v)?v:'normale';
-function nStudio(o){o=o||{};const cl={};EJ.forEach(e=>{cl[e.id]=Array.isArray(o.checklists&&o.checklists[e.id])?o.checklists[e.id].map(S).map(s=>s.trim()).filter(Boolean).slice(0,30):clone(CL_DEF[e.id])});return{v:1,checklists:cl,autoTaches:o.autoTaches!==false,gameDirector:S(o.gameDirector),maj:N(o.maj)}}
-function nJeu(o,id){return{id,nom:S(o.nom).slice(0,120)||'Sans nom',depot:S(o.depot),couleur:COUL[o.couleur]?o.couleur:'sauge',etape:EJ.some(e=>e.id===o.etape)?o.etape:'demande',description:S(o.description),demandeur:S(o.demandeur),plateforme:S(o.plateforme),genre:S(o.genre),priorite:nPri(o.priorite),echeance:okd(o.echeance)?o.echeance:'',gdd:S(o.gdd),
+const nQ=q=>{q=q||{};return{resultat:QR.includes(q.resultat)?q.resultat:'',note:S(q.note),date:N(q.date),par:S(q.par),source:q.source==='audit'?'audit':q.source==='manuel'?'manuel':''}};
+const uniq=a=>[...new Set(A(a).map(S).filter(Boolean))];
+function nModele(m){m=m||{};return{id:S(m.id)||uid(),nom:S(m.nom).slice(0,80)||'Modèle',sections:A(m.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),
+  taches:A(m.taches).filter(x=>x&&typeof x==='object').slice(0,200).map(x=>({s:S(x.s),t:S(x.t).slice(0,200),c:S(x.c),d:A(x.d).map(Number).filter(n=>Number.isInteger(n)&&n>=0)})).filter(x=>x.t)}}
+function nStudio(o){
+  o=o||{};const cl={};EJ.forEach(e=>{cl[e.id]=Array.isArray(o.checklists&&o.checklists[e.id])?o.checklists[e.id].map(S).map(s=>s.trim()).filter(Boolean).slice(0,30):clone(CL_DEF[e.id])});
+  const q={};MOTEURS.forEach(m=>{const x=o.quotas&&o.quotas[m.id]||{};q[m.id]={jusqua:okd(x.jusqua)?x.jusqua:'',note:S(x.note)}});
+  return{v:2,checklists:cl,autoTaches:o.autoTaches!==false,autoAudit:o.autoAudit!==false,gameDirector:S(o.gameDirector),modeles:Array.isArray(o.modeles)?o.modeles.map(nModele):[clone(MODELE_DEF)],quotas:q,protocole:N(o.protocole),maj:N(o.maj)};
+}
+function nJeu(o,id){return{id,nom:S(o.nom).slice(0,120)||'Sans nom',depot:S(o.depot),couleur:COUL[o.couleur]?o.couleur:'sauge',etape:EJ.some(e=>e.id===o.etape)?o.etape:'demande',description:S(o.description),demandeur:S(o.demandeur),plateforme:S(o.plateforme),genre:S(o.genre),priorite:nPri(o.priorite),echeance:okd(o.echeance)?o.echeance:'',gdd:S(o.gdd),modele:S(o.modele),
   decisions:A(o.decisions).filter(Boolean).map(d=>({id:S(d.id)||uid(),texte:S(d.texte),date:okd(d.date)?d.date:'',par:S(d.par)})),
   jalons:A(o.jalons).filter(Boolean).map(j=>({id:S(j.id)||uid(),nom:S(j.nom),date:okd(j.date)?j.date:'',fait:!!j.fait,depend:S(j.depend)})),
   builds:A(o.builds).filter(Boolean).map(b=>({id:S(b.id)||uid(),version:S(b.version),date:okd(b.date)?b.date:'',lien:S(b.lien),resultat:QR.includes(b.resultat)?b.resultat:'',note:S(b.note)})),
-  sections:A(o.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,30),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj)}}
-function nTache(o,id){const q=o.qualite||{};return{id,jeu:S(o.jeu),section:S(o.section),titre:S(o.titre).slice(0,200)||'Sans titre',description:S(o.description),etape:ET.some(e=>e.id===o.etape)?o.etape:'backlog',priorite:nPri(o.priorite),competence:S(o.competence),echeance:okd(o.echeance)?o.echeance:'',responsable:S(o.responsable),
-  sousTaches:A(o.sousTaches).filter(Boolean).map(s=>({id:S(s.id)||uid(),t:S(s.t),ok:!!s.ok})),qualite:{resultat:QR.includes(q.resultat)?q.resultat:'',note:S(q.note),date:N(q.date)},mission:S(o.mission),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj)}}
-function nAgent(o,id){const p=o.perimetre||{};return{id,nom:S(o.nom).slice(0,60)||'Agent',type:TYPES.some(t=>t.id===o.type)?o.type:'autre',role:S(o.role),competences:A(o.competences).map(S).filter(Boolean),actif:o.actif!==false,disponible:o.disponible!==false,quotaJusqua:okd(o.quotaJusqua)?o.quotaJusqua:'',quotaNote:S(o.quotaNote),
-  perimetre:{jeux:Array.isArray(p.jeux)?p.jeux.map(S):['*'],dossiers:A(p.dossiers).map(S).map(s=>s.trim()).filter(Boolean),actions:A(p.actions).map(S).filter(a=>ACTIONS.some(x=>x.id===a))},consignes:S(o.consignes),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj)}}
-function nMission(o,id){return{id,tache:S(o.tache),jeu:S(o.jeu),agent:S(o.agent),titre:S(o.titre).slice(0,200)||'Mission',instructions:S(o.instructions),statut:MS.some(s=>s.id===o.statut)?o.statut:'a_faire',mode:o.mode==='auto'?'auto':'manuel',branche:S(o.branche),pr:S(o.pr),resultat:QR.includes(o.resultat)?o.resultat:'',
-  messages:A(o.messages).filter(x=>x&&typeof x==='object').map(x=>({id:S(x.id)||uid(),de:S(x.de)||'moi',qui:S(x.qui),type:['instruction','reponse','rapport','question','a'].includes(x.type)?x.type:'reponse',texte:S(x.texte),date:N(x.date),resultat:QR.includes(x.resultat)?x.resultat:''})).slice(-400),cree:N(o.cree,Date.now()),maj:N(o.maj)}}
+  sections:A(o.sections).map(S).map(s=>s.trim()).filter(Boolean).slice(0,40),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
+function nTache(o,id){return{id,jeu:S(o.jeu),section:S(o.section),titre:S(o.titre).slice(0,200)||'Sans titre',description:S(o.description),etape:ET.some(e=>e.id===o.etape)?o.etape:'backlog',priorite:nPri(o.priorite),competence:S(o.competence),debut:okd(o.debut)?o.debut:'',echeance:okd(o.echeance)?o.echeance:'',responsable:S(o.responsable),
+  dependDe:uniq(o.dependDe).filter(x=>x!==id),attente:S(o.attente),
+  sousTaches:A(o.sousTaches).filter(Boolean).map(s=>({id:S(s.id)||uid(),t:S(s.t),ok:!!s.ok})),qualite:nQ(o.qualite),mission:S(o.mission),missions:uniq(o.missions),ordre:N(o.ordre),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
+function nAgent(o,id){const p=o.perimetre||{};return{id,nom:S(o.nom).slice(0,60)||'Agent',type:TYPES.some(t=>t.id===o.type)?o.type:'autre',role:S(o.role),competences:A(o.competences).map(S).filter(Boolean),actif:o.actif!==false,disponible:o.disponible!==false,quotaJusqua:okd(o.quotaJusqua)?o.quotaJusqua:'',quotaNote:S(o.quotaNote),compteGithub:S(o.compteGithub).replace(/^@/,''),
+  perimetre:{jeux:Array.isArray(p.jeux)?p.jeux.map(S):['*'],dossiers:A(p.dossiers).map(S).map(s=>s.trim()).filter(Boolean),actions:A(p.actions).map(S).filter(a=>ACTIONS.some(x=>x.id===a))},consignes:S(o.consignes),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
+function nMission(o,id){
+  const v=o.verrou&&typeof o.verrou==='object'&&o.verrou.par?{par:S(o.verrou.par),run:S(o.verrou.run),jusqua:N(o.verrou.jusqua)}:null;
+  const pr=o.preuves&&typeof o.preuves==='object'?o.preuves:{},vf=pr.verif&&typeof pr.verif==='object'?pr.verif:null;
+  return{id,type:o.type==='audit'?'audit':'production',tache:S(o.tache),jeu:S(o.jeu),agent:S(o.agent),titre:S(o.titre).slice(0,200)||'Mission',instructions:S(o.instructions),statut:MS.some(s=>s.id===o.statut)?o.statut:'a_faire',mode:o.mode==='auto'?'auto':'manuel',priorite:nPri(o.priorite),tentative:Math.max(1,N(o.tentative,1)),
+  branche:S(o.branche),pr:S(o.pr),resultat:QR.includes(o.resultat)?o.resultat:'',verrou:v,
+  executions:A(o.executions).filter(x=>x&&typeof x==='object').map(x=>({id:S(x.id||x.run)||uid(),run:S(x.run),agent:S(x.agent),debut:N(x.debut),fin:N(x.fin),statut:S(x.statut),note:S(x.note)})).slice(-50),
+  preuves:{commits:A(pr.commits).map(S).filter(Boolean).slice(0,50),verif:vf?{date:N(vf.date),ok:!!vf.ok,base:S(vf.base),tete:S(vf.tete),auteur:S(vf.auteur),fichiers:N(vf.fichiers),horsPerimetre:A(vf.horsPerimetre).map(S).slice(0,50),problemes:A(vf.problemes).map(S).slice(0,20)}:null},
+  messages:A(o.messages).filter(x=>x&&typeof x==='object').map(x=>({id:S(x.id)||uid(),de:S(x.de)||'moi',qui:S(x.qui),type:['instruction','reponse','rapport','question','a'].includes(x.type)?x.type:'reponse',texte:S(x.texte),date:N(x.date),resultat:QR.includes(x.resultat)?x.resultat:'',run:S(x.run)})).slice(-400),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)};
+}
+function nAsset(o,id){const t=o.test||{};return{id,nom:S(o.nom).slice(0,120)||'Asset',categorie:CATS.includes(o.categorie)?o.categorie:CATS[0],version:S(o.version),auteur:S(o.auteur),licence:S(o.licence),source:S(o.source),lien:/^https:\/\//.test(S(o.lien))?S(o.lien):'',media:/^medias\/[A-Za-z0-9_-]{1,64}\.(jpg|png)$/.test(S(o.media))?S(o.media):'',
+  triangles:Math.max(0,Math.round(N(o.triangles))),lods:S(o.lods),unity:S(o.unity),test:{resultat:QR.includes(t.resultat)?t.resultat:'',note:S(t.note),date:N(t.date)},projets:uniq(o.projets),tags:uniq(o.tags),statut:AST.some(s=>s.id===o.statut)?o.statut:'en_cours',description:S(o.description),tache:S(o.tache),fil:nFil(o.fil),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)}}
 function nPc(o){o=o||{};return{date:N(o.date),machine:S(o.machine),outils:A(o.outils).filter(Boolean).map(t=>({nom:S(t.nom),ok:!!t.ok,detail:S(t.detail)})).slice(0,20)}}
-const NORM={jeux:nJeu,taches:nTache,agents:nAgent,missions:nMission};
-const COLS=['jeux','taches','agents','missions'];
-
+const NORM={jeux:nJeu,taches:nTache,agents:nAgent,missions:nMission,assets:nAsset};
+const COLS=['jeux','taches','agents','missions','assets'];
+const NOMCOL={jeux:'Jeu',taches:'Tâche',agents:'Agent',missions:'Mission',assets:'Asset',studio:'Réglages du studio'};
 /* ================= état ================= */
 let CFG=null, KEY=null, TOKEN='';
-const DB={studio:null,pc:null,jeux:new Map(),taches:new Map(),agents:new Map(),missions:new Map()};
-const META={sha:{},dirty:new Set(),del:new Map(),ver:{}};
+const DB={studio:nStudio(null),pc:null,jeux:new Map(),taches:new Map(),agents:new Map(),missions:new Map(),assets:new Map()};
+/* sha : version connue sur GitHub ; base : dernière version commune (sert à fusionner champ par champ) */
+const META={sha:{},base:{},dirty:new Set(),del:new Map(),ver:{}};
 let REV=0, REV_VU=-1;
 let PREF={};try{PREF=JSON.parse(lsGet(LS_PREF)||'{}')||{}}catch(e){PREF={}}
 const sauverPref=()=>lsSet(LS_PREF,JSON.stringify(PREF));
@@ -96,77 +145,142 @@ const monNom=()=>S(PREF.nom).trim()||'Moi';
 const chargerCfg=()=>{try{CFG=JSON.parse(lsGet(LS_CFG)||'null')}catch(e){CFG=null}};
 const sauverCfg=()=>lsSet(LS_CFG,JSON.stringify(CFG));
 const pathOf=(c,id)=>c==='studio'?'studio.json':c+'/'+id+'.json';
-function parsePath(p){if(p==='studio.json')return{col:'studio'};if(p==='pc/etat.json')return{col:'pc'};const m=/^(jeux|taches|agents|missions)\/([A-Za-z0-9_-]{1,64})\.json$/.exec(p);return m?{col:m[1],id:m[2]}:null}
+function parsePath(p){if(p==='studio.json')return{col:'studio'};if(p==='pc/etat.json')return{col:'pc'};const m=/^(jeux|taches|agents|missions|assets)\/([A-Za-z0-9_-]{1,64})\.json$/.exec(p);return m?{col:m[1],id:m[2]}:null}
 const objet=q=>q.col==='studio'?DB.studio:q.col==='pc'?null:DB[q.col].get(q.id);
-function persisterNow(){const o={v:1,studio:DB.studio,pc:DB.pc,meta:{sha:META.sha,dirty:[...META.dirty],del:[...META.del]}};COLS.forEach(c=>o[c]=[...DB[c].values()]);lsSet(LS_DATA,JSON.stringify(o))}
+const vivants=c=>[...DB[c].values()].filter(x=>!x.supprime);
+const vivant=(c,id)=>{const o=DB[c].get(id);return o&&!o.supprime?o:null};
+/* copie locale chiffrée avec la clé du mot de passe (les autres applis de la même adresse ne peuvent pas la lire) */
+let persistP=Promise.resolve();
+function persisterNow(){
+  if(!KEY)return persistP;
+  const o={v:2,studio:DB.studio,pc:DB.pc,meta:{sha:META.sha,base:META.base,dirty:[...META.dirty],del:[...META.del]}};COLS.forEach(c=>o[c]=[...DB[c].values()]);
+  const txt=JSON.stringify(o),k=KEY;
+  persistP=persistP.then(async()=>{try{const e=await chiffrer(k,txt);lsSet(LS_DATA,JSON.stringify({v:2,enc:e}))}catch(x){}});
+  return persistP;
+}
 let tPers=null;const persister=()=>{clearTimeout(tPers);tPers=setTimeout(persisterNow,250)};
-function chargerData(){
-  let o=null;try{o=JSON.parse(lsGet(LS_DATA)||'null')}catch(e){}
-  DB.studio=nStudio(o&&o.studio);DB.pc=o&&o.pc?nPc(o.pc):null;
-  COLS.forEach(c=>{DB[c].clear();A(o&&o[c]).forEach(x=>{if(x&&x.id){const n=NORM[c](x,S(x.id));DB[c].set(n.id,n)}})});
-  const m=o&&o.meta||{};META.sha=m.sha&&typeof m.sha==='object'?m.sha:{};META.dirty=new Set(A(m.dirty));META.del=new Map(A(m.del));REV++;
+function viderDB(){DB.studio=nStudio(null);DB.pc=null;COLS.forEach(c=>DB[c].clear());META.sha={};META.base={};META.dirty=new Set();META.del=new Map();META.ver={};REV++}
+async function chargerData(){
+  viderDB();let o=null,ancien=false;
+  try{const raw=JSON.parse(lsGet(LS_DATA)||'null');if(raw&&raw.enc){o=JSON.parse(await dechiffrer(KEY,raw.enc))}else if(raw){o=raw;ancien=true}}catch(e){o=null}
+  if(!o)return;
+  DB.studio=nStudio(o.studio);DB.pc=o.pc?nPc(o.pc):null;
+  COLS.forEach(c=>A(o[c]).forEach(x=>{if(x&&x.id){const n=NORM[c](x,S(x.id));DB[c].set(n.id,n)}}));
+  const m=o.meta||{};META.sha=m.sha&&typeof m.sha==='object'?m.sha:{};META.base=m.base&&typeof m.base==='object'?m.base:{};META.dirty=new Set(A(m.dirty));META.del=new Map(A(m.del));REV++;
+  if(ancien)await persisterNow();
 }
 /* une modification locale : à enregistrer puis à envoyer */
 function marquer(c,id){const p=pathOf(c,id);const o=c==='studio'?DB.studio:DB[c].get(id);if(!o)return;o.maj=Date.now();META.dirty.add(p);META.ver[p]=(META.ver[p]||0)+1;REV++;persister();planSync()}
-function retirer(c,id){const p=pathOf(c,id);DB[c].delete(id);META.dirty.delete(p);if(META.sha[p]){META.del.set(p,META.sha[p]);delete META.sha[p]}REV++;persister();planSync()}
+/* suppression douce : l'élément part à la corbeille (restaurable pendant 30 jours) */
+function retirer(c,id){const o=DB[c].get(id);if(!o)return;o.supprime=Date.now();marquer(c,id)}
+function purger(c,id){const p=pathOf(c,id);DB[c].delete(id);META.dirty.delete(p);delete META.base[p];if(META.sha[p]){META.del.set(p,META.sha[p]);delete META.sha[p]}REV++;persister();planSync()}
 function restaurer(c,o){const p=pathOf(c,o.id);DB[c].set(o.id,NORM[c](o,o.id));if(META.del.has(p)){META.sha[p]=META.del.get(p);META.del.delete(p)}marquer(c,o.id)}
-const tPlan={};function planifier(c,id){const k=c+id;clearTimeout(tPlan[k]);tPlan[k]=setTimeout(()=>{delete tPlan[k];marquer(c,id)},700)}
-function viderPlans(){for(const k of Object.keys(tPlan)){clearTimeout(tPlan[k]);delete tPlan[k];const c=COLS.find(x=>k.startsWith(x));if(c)marquer(c,k.slice(c.length))}}
-function noter(o,texte,type){o.fil.push({id:uid(),date:Date.now(),qui:monNom(),texte,type:type==='c'?'c':'a'});if(o.fil.length>400)o.fil=o.fil.slice(-400)}
+const tPlan={};function planifier(c,id){const k=c+':'+id;clearTimeout(tPlan[k]);tPlan[k]=setTimeout(()=>{delete tPlan[k];marquer(c,id)},700)}
+function viderPlans(){for(const k of Object.keys(tPlan)){clearTimeout(tPlan[k]);delete tPlan[k];const [c,id]=k.split(':');if(COLS.includes(c))marquer(c,id)}}
+function noter(o,texte,type){o.fil.push({id:uid(),date:Date.now(),qui:monNom(),texte,type:type==='c'?'c':'a',src:appareil(),run:''});if(o.fil.length>400)o.fil=o.fil.slice(-400)}
 const byOrd=(a,b)=>a.ordre-b.ordre||a.cree-b.cree;
-const ordreFin=(map,f)=>{const l=[...map.values()].filter(f);return l.length?Math.max(...l.map(x=>x.ordre))+1000:1000};
-const tachesDe=jid=>[...DB.taches.values()].filter(t=>t.jeu===jid);
+const ordreFin=(c,f)=>{const l=vivants(c).filter(f);return l.length?Math.max(...l.map(x=>x.ordre))+1000:1000};
+const tachesDe=jid=>vivants('taches').filter(t=>t.jeu===jid);
+const missionsDe=tid=>vivants('missions').filter(m=>m.tache===tid).sort((a,b)=>a.cree-b.cree);
 const agentNom=id=>id==='moi'?monNom():id==='orchestrateur'?'Orchestrateur':(DB.agents.get(id)||{}).nom||'';
-
+const jeuxTries=()=>vivants('jeux').sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+const agentsTries=()=>vivants('agents').sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+const quotaMoteur=a=>{const q=DB.studio.quotas[a.type];return q&&q.jusqua&&q.jusqua>=today()?q:null};
+const dispo=a=>a.actif&&!a.supprime&&a.disponible&&!(a.quotaJusqua&&a.quotaJusqua>=today())&&!quotaMoteur(a);
+const autorise=(a,jeu)=>a.perimetre.jeux.includes('*')||a.perimetre.jeux.includes(jeu);
+const charge=aid=>vivants('missions').filter(m=>m.agent===aid&&['a_faire','prete','en_cours','pause'].includes(m.statut)).length;
 /* ================= synchronisation GitHub ================= */
 const SY={st:'off',msg:'',at:0,run:false,again:false,timer:null};
 const R=()=>'/repos/'+encodeURIComponent(CFG.owner)+'/'+encodeURIComponent(CFG.repo);
 const encP=p=>p.split('/').map(encodeURIComponent).join('/');
 function erreur(code,st){const e=new Error(code);e.code=code;e.st=st;return e}
 const MSG={net:'Pas de connexion à GitHub pour l’instant : la synchro reprendra toute seule.',auth:'Clé GitHub refusée ou expirée : Réglages → « Changer la clé ».',perm:'La clé n’a pas le droit d’écrire dans le dépôt : sur GitHub, donnez-lui « Contents : Read and write » sur studio-pilotage.',norepo:'Dépôt introuvable : vérifiez son nom et que la clé y a bien accès.',rate:'GitHub limite les demandes : nouvel essai dans quelques minutes.',http:'GitHub a répondu une erreur inattendue : nouvel essai bientôt.',public:'Ce dépôt est PUBLIC : tout le monde pourrait lire vos données. Sur GitHub, rendez-le privé (Settings → Danger Zone → Change visibility).'};
+/* appel à l'API GitHub ; respecte « Retry-After » une fois en cas de limitation */
 async function api(path,opt,tok){
-  opt=opt||{};const sig=typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(25000):undefined;let r;
-  try{r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',cache:'no-store',headers:Object.assign({'Authorization':'Bearer '+(tok||TOKEN),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},opt.body?{'Content-Type':'application/json'}:{}),body:opt.body?JSON.stringify(opt.body):undefined,signal:sig})}catch(e){throw erreur('net')}
-  let j=null;try{j=await r.json()}catch(e){}return{status:r.status,j};
+  opt=opt||{};
+  for(let essai=0;essai<2;essai++){
+    const sig=typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(25000):undefined;let r;
+    try{r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',cache:'no-store',headers:Object.assign({'Authorization':'Bearer '+(tok||TOKEN),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},opt.body?{'Content-Type':'application/json'}:{}),body:opt.body?JSON.stringify(opt.body):undefined,signal:sig})}catch(e){throw erreur('net')}
+    let j=null;try{j=await r.json()}catch(e){}
+    if((r.status===429||r.status===403&&/rate limit/i.test(j&&j.message||''))&&essai===0){const ra=Math.min(60,N(r.headers.get('retry-after'),20));await sleep(ra*1000);continue}
+    return{status:r.status,j};
+  }
 }
 function echec(r,ctx){if(r.status===401)throw erreur('auth');if(r.status===403||r.status===429)throw erreur(r.status===429||/rate limit/i.test(r.j&&r.j.message||'')?'rate':'perm');if(r.status===404)throw erreur(ctx==='repo'?'norepo':'perm');throw erreur('http',r.status)}
 const decode=b=>JSON.parse(td.decode(b64u8(S(b).replace(/\s/g,''))));
 const encode=o=>u8b64(te.encode(JSON.stringify(o,null,2)+'\n'));
 async function branche(){if(CFG.branch)return CFG.branch;const r=await api(R());if(r.status!==200)echec(r,'repo');if(r.j&&r.j.private===false)throw erreur('public');CFG.branch=S(r.j&&r.j.default_branch)||'main';sauverCfg();return CFG.branch}
 async function pool(list,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;await fn(list[k])}}))}
-function fusion(a,b){
-  if(!a)return b;if(!b)return a;
-  const base=(a.maj||0)>=(b.maj||0)?a:b,autre=base===a?b:a,r=clone(base);
-  for(const k of ['fil','messages'])if(Array.isArray(base[k])||Array.isArray(autre[k])){const m=new Map();[...A(autre[k]),...A(base[k])].forEach(x=>m.set(x.id,x));r[k]=[...m.values()].sort((x,y)=>(x.date||0)-(y.date||0)).slice(-400)}
-  return r;
+/* fusion à trois voies : on garde chaque changement fait d'un côté ; si les deux côtés ont changé le même champ, le plus récent gagne */
+const egal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const objPlat=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const listeIds=x=>Array.isArray(x)&&x.length>0&&x.every(e=>objPlat(e)&&typeof e.id==='string'&&e.id);
+function merge3(base,loc,rem,locGagne){
+  if(egal(loc,rem))return loc;
+  if(base!==undefined&&egal(loc,base))return rem;
+  if(base!==undefined&&egal(rem,base))return loc;
+  if(objPlat(loc)&&objPlat(rem)){
+    const b=objPlat(base)?base:undefined,out={};
+    for(const k of new Set([...Object.keys(rem),...Object.keys(loc)])){const v=merge3(b?b[k]:undefined,loc[k],rem[k],locGagne);if(v!==undefined)out[k]=v}
+    return out;
+  }
+  const lI=listeIds(loc)||Array.isArray(loc)&&!loc.length,rI=listeIds(rem)||Array.isArray(rem)&&!rem.length;
+  if(Array.isArray(loc)&&Array.isArray(rem)&&lI&&rI&&(loc.length||rem.length)){
+    const bM=new Map(A(base).filter(objPlat).map(e=>[e.id,e])),lM=new Map(loc.map(e=>[e.id,e])),rM=new Map(rem.map(e=>[e.id,e])),out=[];
+    for(const id of new Set([...rM.keys(),...lM.keys()])){
+      const b=bM.get(id),l=lM.get(id),r=rM.get(id);
+      if(l&&r)out.push(merge3(b,l,r,locGagne));
+      else if(l){if(!(b&&egal(b,l)))out.push(l)}
+      else if(r){if(!(b&&egal(b,r)))out.push(r)}
+    }
+    if(out.length&&out.every(e=>typeof e.date==='number'))out.sort((x,y)=>x.date-y.date);
+    return out;
+  }
+  if(Array.isArray(loc)&&Array.isArray(rem)&&loc.every(x=>typeof x!=='object')&&rem.every(x=>typeof x!=='object')){
+    const b=new Set(A(base)),res=new Set(rem);loc.forEach(x=>res.add(x));for(const x of b){if(!loc.includes(x)||!rem.includes(x))res.delete(x)}return [...res];
+  }
+  return locGagne?loc:rem;
+}
+function fusionner(p,loc,rem){
+  const q=parsePath(p),base=META.base[p];
+  const m=merge3(base,loc,rem,(loc.maj||0)>=(rem.maj||0));m.maj=Math.max(N(loc.maj),N(rem.maj));
+  return q.col==='studio'?nStudio(m):NORM[q.col](m,q.id);
 }
 function appliquer(p,o,sha){
   const q=parsePath(p);if(!q)return;
   if(!o||typeof o!=='object'||Array.isArray(o)){META.sha[p]=sha;return}
-  if(q.col==='pc'){DB.pc=nPc(o)}
-  else if(q.col==='studio'){const n=nStudio(o);DB.studio=META.dirty.has(p)?nStudio(fusion(DB.studio,n)):n}
-  else{const n=NORM[q.col](o,q.id),loc=DB[q.col].get(q.id);DB[q.col].set(q.id,META.dirty.has(p)&&loc?NORM[q.col](fusion(loc,n),q.id):n)}
-  META.sha[p]=sha;REV++;
+  if(q.col==='pc'){DB.pc=nPc(o);META.sha[p]=sha;REV++;return}
+  const n=q.col==='studio'?nStudio(o):NORM[q.col](o,q.id),loc=objet(q);
+  if(META.dirty.has(p)&&loc){const m=fusionner(p,loc,n);if(q.col==='studio')DB.studio=m;else DB[q.col].set(q.id,m)}
+  else{if(q.col==='studio')DB.studio=n;else DB[q.col].set(q.id,n)}
+  META.base[p]=clone(n);META.sha[p]=sha;REV++;
 }
+let LISEZ_SHA='';
 async function tirer(){
   const br=await branche();
   const t=await api(R()+'/git/trees/'+encodeURIComponent(br)+'?recursive=1');
   let arbre=[];if(t.status===200)arbre=A(t.j&&t.j.tree);else if(t.status!==409)echec(t,'repo');
-  const dist=new Map();let lisez=false;
-  for(const e of arbre){if(e.type!=='blob')continue;if(e.path==='LISEZMOI-AGENTS.md')lisez=true;if(parsePath(e.path))dist.set(e.path,e.sha)}
+  const dist=new Map();LISEZ_SHA='';
+  for(const e of arbre){if(e.type!=='blob')continue;if(e.path==='LISEZMOI-AGENTS.md')LISEZ_SHA=e.sha;if(parsePath(e.path))dist.set(e.path,e.sha)}
   const aLire=[...dist].filter(([p,s])=>META.sha[p]!==s&&!META.del.has(p));
-  await pool(aLire,6,async([p,s])=>{const b=await api(R()+'/git/blobs/'+s);if(b.status!==200)echec(b);let o=null;try{o=decode(b.j.content)}catch(e){o=null}appliquer(p,o,s)});
-  for(const p of Object.keys(META.sha))if(!dist.has(p)&&!META.dirty.has(p)){const q=parsePath(p);if(q&&q.col==='pc')DB.pc=null;else if(q&&q.col!=='studio')DB[q.col].delete(q.id);delete META.sha[p];REV++}
+  await pool(aLire,3,async([p,s])=>{const b=await api(R()+'/git/blobs/'+s);if(b.status!==200)echec(b);let o=null;try{o=decode(b.j.content)}catch(e){o=null}appliquer(p,o,s)});
+  for(const p of Object.keys(META.sha))if(!dist.has(p)&&!META.dirty.has(p)){const q=parsePath(p);if(q&&q.col==='pc')DB.pc=null;else if(q&&q.col!=='studio')DB[q.col].delete(q.id);delete META.sha[p];delete META.base[p];REV++}
   if(!dist.has('studio.json')&&!META.dirty.has('studio.json'))marquer('studio');
-  return lisez;
+  /* corbeille : suppression définitive après 30 jours */
+  const lim=Date.now()-30*864e5;for(const c of COLS)for(const o of [...DB[c].values()])if(o.supprime&&o.supprime<lim)purger(c,o.id);
 }
-const msgCommit=(p,o)=>{const q=parsePath(p);const n=o&&(o.nom||o.titre)?' « '+S(o.nom||o.titre).slice(0,60)+' »':'';return({jeux:'Jeu',taches:'Tâche',agents:'Agent',missions:'Mission',studio:'Réglages du studio'}[q.col]||p)+n+' — depuis '+appareil()};
+const msgCommit=(p,o)=>{const q=parsePath(p);const n=o&&(o.nom||o.titre)?' « '+S(o.nom||o.titre).slice(0,60)+' »':'';return (NOMCOL[q.col]||p)+n+(o&&o.supprime?' (corbeille)':'')+' — depuis '+appareil()};
 async function ecrireFichier(p,o,sha,br){const body={message:msgCommit(p,o),content:encode(o),branch:br};if(sha)body.sha=sha;return api(R()+'/contents/'+encP(p),{method:'PUT',body})}
-async function pousser(lisez){
+async function pousser(){
   const br=await branche();
+  if(!LISEZ_SHA||N(DB.studio.protocole)<PROTO_V){
+    const body={message:'Protocole v'+PROTO_V+' pour les agents et l’orchestrateur',content:u8b64(te.encode(PROTOCOLE)),branch:br};if(LISEZ_SHA)body.sha=LISEZ_SHA;
+    const r=await api(R()+'/contents/LISEZMOI-AGENTS.md',{method:'PUT',body});if(r.status===401)echec(r);
+    if((r.status===200||r.status===201)&&N(DB.studio.protocole)<PROTO_V){DB.studio.protocole=PROTO_V;marquer('studio')}
+  }
   for(const [p,sha] of [...META.del]){
-    let r=await api(R()+'/contents/'+encP(p),{method:'DELETE',body:{message:'Suppression de '+p+' — depuis '+appareil(),sha,branch:br}});
-    if(r.status===409||r.status===422){const g=await api(R()+'/contents/'+encP(p)+'?ref='+encodeURIComponent(br));if(g.status===404){META.del.delete(p);continue}if(g.status===200)r=await api(R()+'/contents/'+encP(p),{method:'DELETE',body:{message:'Suppression de '+p,sha:g.j.sha,branch:br}})}
+    let r=await api(R()+'/contents/'+encP(p),{method:'DELETE',body:{message:'Suppression définitive de '+p+' — depuis '+appareil(),sha,branch:br}});
+    if(r.status===409||r.status===422){const g=await api(R()+'/contents/'+encP(p)+'?ref='+encodeURIComponent(br));if(g.status===404){META.del.delete(p);continue}if(g.status===200)r=await api(R()+'/contents/'+encP(p),{method:'DELETE',body:{message:'Suppression définitive de '+p,sha:g.j.sha,branch:br}})}
     if(r.status===200||r.status===404){META.del.delete(p);continue}
     echec(r);
   }
@@ -180,9 +294,24 @@ async function pousser(lisez){
       if(g.status===200){let rem=null;try{rem=decode(g.j.content)}catch(e){}if(rem)appliquer(p,rem,g.j.sha);else META.sha[p]=g.j.sha;r=await ecrireFichier(p,objet(q),META.sha[p],br)}
       else if(g.status===404){delete META.sha[p];r=await ecrireFichier(p,objet(q),undefined,br)}
     }
-    if((r.status===200||r.status===201)&&r.j&&r.j.content){META.sha[p]=r.j.content.sha;if((META.ver[p]||0)===v)META.dirty.delete(p)}else echec(r);
+    if((r.status===200||r.status===201)&&r.j&&r.j.content){META.sha[p]=r.j.content.sha;META.base[p]=clone(objet(q));if((META.ver[p]||0)===v)META.dirty.delete(p)}else echec(r);
   }
-  if(!lisez){const r=await api(R()+'/contents/LISEZMOI-AGENTS.md',{method:'PUT',body:{message:'Protocole pour les agents et l’orchestrateur',content:u8b64(te.encode(PROTOCOLE)),branch:br}});if(r.status===401)echec(r)}
+}
+/* images de la bibliothèque : fichiers medias/<id>.jpg du dépôt privé */
+const MEDIA={};
+async function lireMedia(p){
+  if(MEDIA[p])return MEDIA[p];if(!CFG||CFG.local||!TOKEN)return '';
+  const r=await api(R()+'/contents/'+encP(p)+'?ref='+encodeURIComponent(await branche()));
+  if(r.status!==200||!r.j)return '';
+  let b=S(r.j.content).replace(/\s/g,'');if(!b&&r.j.sha){const bl=await api(R()+'/git/blobs/'+r.j.sha);b=bl.status===200?S(bl.j.content).replace(/\s/g,''):''}
+  return MEDIA[p]=b?'data:image/'+(p.endsWith('.png')?'png':'jpeg')+';base64,'+b:'';
+}
+async function ecrireMedia(p,dataUrl,existe){
+  const br=await branche(),b64=dataUrl.split(',')[1];
+  const g=existe?await api(R()+'/contents/'+encP(p)+'?ref='+encodeURIComponent(br)):null;
+  const body={message:'Capture '+p+' — depuis '+appareil(),content:b64,branch:br};if(g&&g.status===200&&g.j&&g.j.sha)body.sha=g.j.sha;
+  const r=await api(R()+'/contents/'+encP(p),{method:'PUT',body});if(!(r.status===200||r.status===201))echec(r);
+  MEDIA[p]=dataUrl;
 }
 function etatSync(st,msg){SY.st=st;SY.msg=msg||'';majSync()}
 function majSync(){
@@ -195,67 +324,87 @@ function majSync(){
   $$('[data-sync]').forEach(e=>{e.textContent=t;e.className='syncst '+c});
 }
 async function sync(manuel){
-  if(!CFG||CFG.local||!TOKEN)return;
+  if(!CFG||CFG.local||!TOKEN||!KEY)return;
   if(SY.run){SY.again=true;return}
   SY.run=true;etatSync('run');const r0=REV;
-  try{const lisez=await tirer();await pousser(lisez);SY.at=Date.now();etatSync('ok');persisterNow();if(manuel)toast('Synchronisé avec GitHub.')}
+  try{await tirer();await pousser();SY.at=Date.now();etatSync('ok');persisterNow();if(manuel)toast('Synchronisé avec GitHub.')}
   catch(e){const m=MSG[e&&e.code]||MSG.http;etatSync('err',m);if(manuel)toast(m)}
   SY.run=false;if(REV!==r0){rendre();majTiroir()}
   if(SY.again){SY.again=false;setTimeout(()=>sync(),300)}
 }
 function planSync(){clearTimeout(SY.timer);SY.timer=setTimeout(()=>sync(),1500)}
+/* ================= protocole écrit dans le dépôt de données (LISEZMOI-AGENTS.md) ================= */
+const PROTO_V=2;
+const PROTOCOLE=`# Studio de jeux — protocole v2 pour les agents et l'orchestrateur
 
-/* ================= protocole écrit dans le dépôt de données ================= */
-const PROTOCOLE=`# Studio de jeux — protocole pour les agents et l'orchestrateur
-
-Ce dépôt (privé) contient les données de l'appli « Demandes de jeux ».
-Chaque élément est un fichier JSON. L'appli lit et écrit ces fichiers avec l'API GitHub ;
-un orchestrateur ou un agent (Claude, Codex, ChatGPT…) peut faire de même.
+Ce dépôt (privé) contient les données de l'appli « Demandes de jeux ». Chaque élément est un fichier JSON.
+L'appli lit et écrit ces fichiers avec l'API GitHub ; l'orchestrateur et les agents (Claude, Codex, ChatGPT…) font de même,
+en respectant les règles ci-dessous. Version du protocole : ${PROTO_V}.
 
 ## Fichiers
 
-| Dossier / fichier | Contenu |
+| Fichier | Contenu |
 |---|---|
-| \`studio.json\` | Réglages : listes de contrôle des étapes, Game Director (\`gameDirector\` = id d'agent) |
-| \`jeux/<id>.json\` | Un jeu : \`nom\`, \`depot\` (« propriétaire/dépôt »), \`etape\`, \`gdd\` (cahier des charges en Markdown), \`decisions\`, \`jalons\`, \`builds\`, \`sections\` |
-| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`etape\`, \`competence\`, \`responsable\` (id d'agent), \`sousTaches\`, \`qualite\`, \`mission\` |
-| \`agents/<id>.json\` | Un agent : \`nom\`, \`type\`, \`role\`, \`competences\`, \`disponible\`, \`quotaJusqua\`, \`perimetre\` (\`jeux\`, \`dossiers\`, \`actions\`), \`consignes\` |
-| \`missions/<id>.json\` | Une mission confiée à un agent : \`tache\`, \`jeu\`, \`agent\`, \`statut\`, \`branche\`, \`pr\`, \`instructions\`, \`messages\` |
+| \`studio.json\` | Réglages : \`gameDirector\` (id d'agent), \`autoAudit\`, \`quotas\` par moteur (\`claude\`, \`codex\`, \`chatgpt\` : \`jusqua\` AAAA-MM-JJ), \`modeles\` de projet |
+| \`jeux/<id>.json\` | Un jeu : \`nom\`, \`depot\` (« propriétaire/dépôt »), \`etape\`, \`gdd\` (Markdown), \`decisions\`, \`jalons\`, \`builds\`, \`sections\` |
+| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`section\`, \`etape\`, \`competence\`, \`dependDe\` (ids de tâches), \`debut\`, \`echeance\`, \`missions\` (ids, dans l'ordre), \`mission\` (mission en cours), \`qualite\` |
+| \`agents/<id>.json\` | Un agent (rôle logique) : \`nom\`, \`type\` (moteur : claude, codex, chatgpt, humain, autre), \`role\`, \`competences\`, \`disponible\`, \`compteGithub\`, \`perimetre\` (\`jeux\`, \`dossiers\`, \`actions\`), \`consignes\` |
+| \`missions/<id>.json\` | L'exécution d'une tâche par un agent : \`type\` (\`production\` ou \`audit\`), \`tache\`, \`jeu\`, \`agent\`, \`statut\`, \`priorite\`, \`tentative\`, \`branche\`, \`pr\`, \`instructions\`, \`verrou\`, \`executions\`, \`messages\`, \`preuves\` |
+| \`assets/<id>.json\` | Un élément de la bibliothèque commune : \`categorie\`, \`version\`, \`auteur\`, \`licence\`, \`source\`, \`triangles\`, \`lods\`, \`unity\`, \`test\`, \`projets\`, \`media\` |
+| \`medias/<id>.jpg\` | Capture d'un asset |
 | \`pc/etat.json\` | (écrit par l'orchestrateur) état de l'ordinateur de production |
 
-Dates : \`maj\`, \`cree\` et \`date\` sont des millisecondes depuis 1970 ; \`echeance\` et les dates de jalons sont au format \`AAAA-MM-JJ\`.
+Dates : \`maj\`, \`cree\`, \`date\`, \`debut\`/\`fin\` d'exécution et \`jusqua\` d'un verrou sont en millisecondes depuis 1970 ;
+\`echeance\`, \`debut\` d'une tâche et les dates de jalons sont au format \`AAAA-MM-JJ\`.
+Un élément avec \`supprime\` > 0 est dans la corbeille : l'ignorer.
 
 ## Valeurs possibles
 
-- Étape d'un jeu (\`etape\`) : \`demande\`, \`etude\`, \`validee\`, \`conception\`, \`dev\`, \`tests\`, \`publie\`
-- Étape d'une tâche (\`etape\`) : \`backlog\`, \`production\`, \`audit\`, \`validation\`, \`termine\`
-- Statut d'une mission (\`statut\`) : \`a_faire\` (à envoyer), \`en_cours\`, \`rapport\` (rapport reçu), \`bloquee\`, \`validee\`, \`refusee\`
-- Résultat de contrôle qualité : \`PASS\`, \`FAIL\`, \`BLOCKED\`
+- Étape d'un jeu : \`demande\`, \`etude\`, \`validee\`, \`conception\`, \`dev\`, \`tests\`, \`publie\`
+- Étape d'une tâche : \`backlog\`, \`production\`, \`audit\`, \`validation\`, \`termine\`
+- Statut d'une mission : \`a_faire\` (préparée), \`prete\` (lancée : à exécuter), \`en_cours\`, \`pause\`, \`rapport\`, \`bloquee\`, \`validee\`, \`refusee\` (annulée)
+- Résultat : \`PASS\`, \`FAIL\`, \`BLOCKED\`
 - Actions de périmètre : ${ACTIONS.map(a=>'`'+a.id+'` ('+a.nom.toLowerCase()+')').join(', ')}
 - Type de message : \`instruction\`, \`reponse\`, \`question\`, \`rapport\`
 
-## Règles pour un agent ou l'orchestrateur
+## Circuit imposé d'une tâche
 
-1. Ne traiter que les missions dont \`agent\` est son propre id et dont \`statut\` vaut \`a_faire\` ou \`en_cours\`.
-2. Respecter \`perimetre\` de son fichier agent : jeux autorisés (\`"*"\` = tous), dossiers autorisés, actions autorisées. Hors périmètre : ne rien faire et répondre par un message \`question\`.
-3. Travailler dans la branche indiquée par \`branche\` du dépôt du jeu, jamais directement dans la branche principale sans l'action \`fusion\`.
-4. En commençant : mettre \`statut\` à \`en_cours\`.
-5. En finissant : ajouter à la fin de \`messages\` un objet
-   \`{"id": "<unique>", "de": "<id agent>", "type": "rapport", "texte": "<ce qui a été fait, commits, PR>", "resultat": "PASS" | "FAIL" | "BLOCKED", "date": <ms>}\`,
-   puis mettre \`statut\` à \`rapport\` (ou \`bloquee\` si BLOCKED), \`resultat\` au même résultat, \`pr\` au lien de la pull request s'il y en a une.
-6. Toujours mettre \`maj\` à l'heure actuelle (ms) quand on modifie un fichier.
-7. Ne jamais supprimer un fichier ni un champ inconnu ; ne jamais retirer un message existant.
-8. Écrire avec le \`sha\` lu juste avant (API contents) ; en cas de conflit (409), relire le fichier et recommencer.
-9. La validation finale (\`validee\`) et le passage d'une tâche à \`termine\` sont réservés à l'humain dans l'appli.
+1. **Production** : une mission \`production\` est confiée à un agent qui a la compétence demandée et le jeu dans son périmètre. Une tâche dont une dépendance (\`dependDe\`) n'est pas \`termine\` ne doit pas être exécutée.
+2. **Rapport du producteur** : l'agent ajoute un message \`rapport\` avec \`resultat\`.
+3. **Audit indépendant** : si le rapport est PASS, la tâche passe en \`audit\` et une mission \`audit\` est confiée à un **autre** agent que le producteur (de préférence le Game Director).
+4. **Contrôle qualité PASS** : si l'audit est PASS, la tâche passe en \`validation\` avec \`qualite.resultat = "PASS"\`, \`qualite.source = "audit"\`. Si l'audit est FAIL, la tâche revient en \`production\` et la mission de production est relancée (\`tentative\` + 1).
+5. **Validation humaine** puis **Terminé** : réservées à l'humain, dans l'appli. Un agent ne met jamais une tâche à \`termine\` ni une mission à \`validee\`.
+
+## Exécuter une mission (orchestrateur)
+
+1. Ne prendre que les missions \`statut = "prete"\`, dont l'agent est disponible (\`disponible\`, pas de quota épuisé pour son moteur dans \`studio.json\`).
+2. **Verrouiller** avant d'exécuter : lire le fichier (et son \`sha\`), vérifier que \`verrou\` est vide ou expiré, puis écrire
+   \`"verrou": {"par": "<id agent>", "run": "<identifiant unique d'exécution>", "jusqua": <ms>}\`, \`"statut": "en_cours"\`
+   et ajouter à \`executions\` \`{"id": "<run>", "run": "<run>", "agent": "<id agent>", "debut": <ms>, "statut": "en_cours"}\`,
+   en envoyant le \`sha\` lu. Si GitHub répond 409 ou 422, un autre exécutant a pris la mission : abandonner, ne rien exécuter.
+3. Prolonger \`verrou.jusqua\` pendant l'exécution (toutes les 5 minutes par exemple). Un même \`run\` ne s'exécute qu'une fois.
+4. Si le statut devient \`pause\` ou \`refusee\` dans l'appli : arrêter l'exécution, libérer le verrou, noter \`statut\` de l'exécution à \`interrompue\`.
+5. En finissant : ajouter un message \`{"id": "<unique>", "de": "<id agent>", "type": "rapport", "texte": "...", "resultat": "PASS|FAIL|BLOCKED", "date": <ms>, "run": "<run>"}\`,
+   mettre \`statut\` à \`rapport\` (\`bloquee\` si BLOCKED), \`resultat\`, \`pr\` (lien de la pull request), \`preuves.commits\` (sha),
+   compléter l'exécution (\`fin\`, \`statut\` : \`terminee\` ou \`erreur\`, \`note\`) et vider \`verrou\` (\`null\`).
+6. Pour une question à l'humain : message \`type: "question"\` ; l'appli l'affiche dans « Mes validations ».
+
+## Sécurité
+
+- Chaque agent ou orchestrateur utilise **sa propre clé GitHub**, limitée aux dépôts nécessaires ; \`compteGithub\` de l'agent indique le compte qui signe ses commits et pull requests. L'appli compare l'auteur de la pull request à ce compte.
+- Respecter \`perimetre\` : jeux autorisés (\`"*"\` = tous), dossiers autorisés (préfixes de chemins), actions autorisées. L'appli vérifie les fichiers modifiés par la pull request et signale tout fichier hors périmètre.
+- Ne jamais écrire directement dans la branche principale d'un jeu : travailler dans \`branche\` et ouvrir une pull request. Protéger la branche principale sur GitHub (Settings → Branches → « Require a pull request before merging »).
+- Ne jamais supprimer de fichier, de champ inconnu ni de message existant. Toujours mettre \`maj\` à l'heure actuelle (ms).
+- Toujours écrire avec le \`sha\` lu juste avant ; en cas de conflit, relire, refaire la modification sur la version à jour, puis réessayer.
+- Limiter le débit : une seule écriture à la fois par fichier, 3 requêtes simultanées au plus, respecter l'en-tête \`Retry-After\` de GitHub.
 
 ## État de l'ordinateur (\`pc/etat.json\`)
 
 \`\`\`json
 {"date": 1765800000000, "machine": "ForSure", "outils": [{"nom": "Unity", "ok": true, "detail": "6000.0"}, {"nom": "Blender", "ok": true}, {"nom": "MCP Unity", "ok": false}]}
 \`\`\`
-L'orchestrateur réécrit ce fichier régulièrement (toutes les 5 minutes par exemple). Sans signal depuis plus de 10 minutes, l'appli considère l'ordinateur comme éteint.
+À réécrire régulièrement (toutes les 5 minutes par exemple). Sans signal depuis plus de 10 minutes, l'appli considère l'ordinateur comme éteint.
 `;
-
 /* ================= interface : petits outils ================= */
 let tToast=null,undoFn=null;
 function toast(msg,undo){$('#tmsg').textContent=msg;undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').hidden=false;clearTimeout(tToast);tToast=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},7000)}
@@ -272,8 +421,6 @@ const val=id=>{const e=document.getElementById(id);return e?S(e.value).trim():''
 const radio=n=>{const e=$('#mbody input[name="'+n+'"]:checked');return e?e.value:''};
 const optsDe=(l,cur,vide)=>(vide!=null?`<option value="">${esc(vide)}</option>`:'')+l.map(e=>`<option value="${esc(e.id)}"${e.id===cur?' selected':''}>${esc(e.nom)}</option>`).join('');
 const optsTxt=(l,cur,vide)=>(vide!=null?`<option value="">${esc(vide)}</option>`:'')+[...new Set([...l,...(cur&&!l.includes(cur)?[cur]:[])])].map(v=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(v)}</option>`).join('');
-const jeuxTries=()=>[...DB.jeux.values()].sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
-const agentsTries=()=>[...DB.agents.values()].sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
 function md(s){
   const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
   let h='',ul=false;const fin=()=>{if(ul){h+='</ul>';ul=false}};
@@ -284,16 +431,22 @@ function md(s){
   fin();return h||'<p class="mu">Rien d’écrit pour l’instant.</p>';
 }
 const deviner=t=>/test|bug/i.test(t)?'Tests':/prototype|intégr|code|dépôt|build|git/i.test(t)?'Code':/cahier|design|croquis|maquette|graphisme|son/i.test(t)?'Game design':'Coordination';
-const dispo=a=>a.actif&&a.disponible&&!(a.quotaJusqua&&a.quotaJusqua>=today());
-const autorise=(a,jeu)=>a.perimetre.jeux.includes('*')||a.perimetre.jeux.includes(jeu);
-const charge=aid=>[...DB.missions.values()].filter(m=>m.agent===aid&&['a_faire','en_cours','rapport','bloquee'].includes(m.statut)).length;
 
-/* ================= actions métier ================= */
+/* ================= règles métier ================= */
+/* annulation : on garde une copie des éléments touchés et la liste des éléments créés */
+function lot(){const av=[],neufs=[];return{
+  garder(c,o){if(o&&!av.some(x=>x.c===c&&x.o.id===o.id))av.push({c,o:clone(o)})},
+  neuf(c,id){neufs.push({c,id})},
+  annuler(){neufs.forEach(x=>purger(x.c,x.id));av.forEach(x=>restaurer(x.c,x.o));rendre(true);majTiroir(true)}
+}}
 function creerJeu(o){
   const id=uid(),e=EJ.some(x=>x.id===o.etape)?o.etape:'demande';
-  const j=nJeu({...o,id,etape:e,ordre:ordreFin(DB.jeux,x=>x.etape===e),cree:Date.now(),fil:[]},id);
+  const j=nJeu({...o,id,etape:e,ordre:ordreFin('jeux',x=>x.etape===e),cree:Date.now(),fil:[]},id);
   noter(j,'Demande de jeu créée');DB.jeux.set(id,j);marquer('jeux',id);
-  const crees=tachesEtape(j,e);return{j,crees};
+  let crees=[];const mo=DB.studio.modeles.find(m=>m.id===o.modele);
+  if(mo)crees=appliquerModele(j,mo);
+  crees=crees.concat(tachesEtape(j,e));
+  return{j,crees};
 }
 function tachesEtape(j,e){
   const crees=[];if(DB.studio.autoTaches===false)return crees;
@@ -303,59 +456,117 @@ function tachesEtape(j,e){
 }
 function creerTache(o){
   const id=uid(),e=ET.some(x=>x.id===o.etape)?o.etape:'backlog';
-  const t=nTache({...o,id,etape:e,ordre:ordreFin(DB.taches,x=>x.etape===e),cree:Date.now(),fil:[]},id);
+  const t=nTache({...o,id,etape:e,ordre:ordreFin('taches',x=>x.etape===e),cree:Date.now(),fil:[]},id);
   noter(t,'Tâche créée');DB.taches.set(id,t);marquer('taches',id);return t;
 }
+/* modèles de projet */
+function appliquerModele(j,mo){
+  const crees=[],ids=[],ex=new Map(tachesDe(j.id).map(t=>[t.titre.trim().toLowerCase(),t.id]));
+  const avS=j.sections.length;j.sections=[...new Set([...j.sections,...mo.sections])];
+  mo.taches.forEach(x=>{const k=x.t.trim().toLowerCase();if(ex.has(k)){ids.push(ex.get(k));return}const t=creerTache({jeu:j.id,titre:x.t,section:x.s,competence:x.c});ex.set(k,t.id);ids.push(t.id);crees.push(t.id)});
+  mo.taches.forEach((x,i)=>{const t=DB.taches.get(ids[i]);if(!t||!crees.includes(t.id))return;t.dependDe=uniq(x.d.map(n=>ids[n]).filter(Boolean));marquer('taches',t.id)});
+  j.modele=mo.id;noter(j,'Modèle « '+mo.nom+' » appliqué : '+pl(crees.length,'tâche créée','tâches créées'));marquer('jeux',j.id);
+  if(j.sections.length!==avS||crees.length)REV++;
+  return crees;
+}
+function modeleDepuisJeu(j,nom){
+  const ts=tachesDe(j.id).sort((a,b)=>j.sections.indexOf(a.section)-j.sections.indexOf(b.section)||byOrd(a,b)),idx=new Map(ts.map((t,i)=>[t.id,i]));
+  const m=nModele({id:uid(),nom,sections:j.sections,taches:ts.map(t=>({s:t.section,t:t.titre,c:t.competence,d:t.dependDe.map(d=>idx.get(d)).filter(n=>n!==undefined)}))});
+  DB.studio.modeles.push(m);marquer('studio');return m;
+}
+/* dépendances entre tâches */
+const depsNonFinies=t=>t.dependDe.map(id=>vivant('taches',id)).filter(d=>d&&d.etape!=='termine');
+function creeCycle(t,depId){const vus=new Set(),pile=[depId];while(pile.length){const x=pile.pop();if(x===t.id)return true;if(vus.has(x))continue;vus.add(x);const d=DB.taches.get(x);if(d)pile.push(...d.dependDe)}return false}
+const prodCourante=t=>missionsDe(t.id).filter(m=>m.type==='production'&&m.statut!=='refusee').pop()||null;
+const auditCourant=t=>missionsDe(t.id).filter(m=>m.type==='audit'&&m.statut!=='refusee').pop()||null;
+/* circuit imposé : production → rapport du producteur → audit indépendant → contrôle qualité PASS → validation humaine → terminé */
+function peutAller(t,e){
+  if(e===t.etape)return '';
+  if(e==='backlog')return '';
+  if(e==='production'){const d=depsNonFinies(t);return d.length?'Cette tâche attend la fin de : '+d.map(x=>'« '+x.titre+' »').join(', ')+'.':''}
+  if(e==='audit'){const p=prodCourante(t);return p&&p.resultat==='PASS'&&['rapport','validee'].includes(p.statut)?'':'Il manque le rapport PASS du producteur : confiez d’abord la tâche à un agent et enregistrez son rapport.'}
+  if(e==='validation')return t.qualite.resultat==='PASS'&&t.qualite.source==='audit'?'':'Il manque l’audit indépendant PASS (par un autre agent que le producteur).';
+  if(e==='termine')return t.etape==='validation'&&t.qualite.resultat==='PASS'&&t.qualite.source==='audit'?'':'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.';
+  return '';
+}
 function changerEtapeJeu(j,e,ordre){
-  const avant=clone(j),anc=j.etape;if(ordre!=null)j.ordre=ordre;let crees=[];
-  if(anc!==e){j.etape=e;noter(j,'Passé à l’étape « '+nomDe(EJ,e)+' »');crees=tachesEtape(j,e)}
+  const L=lot(),anc=j.etape;L.garder('jeux',j);if(ordre!=null)j.ordre=ordre;let crees=[];
+  if(anc!==e){j.etape=e;noter(j,'Passé à l’étape « '+nomDe(EJ,e)+' »');crees=tachesEtape(j,e);crees.forEach(id=>L.neuf('taches',id))}
   marquer('jeux',j.id);rendre();
-  if(anc!==e)toast('« '+j.nom+' » → '+nomDe(EJ,e)+(crees.length?' · '+pl(crees.length,'tâche ajoutée','tâches ajoutées'):''),()=>{crees.forEach(id=>retirer('taches',id));restaurer('jeux',avant);rendre()});
+  if(anc!==e)toast('« '+j.nom+' » → '+nomDe(EJ,e)+(crees.length?' · '+pl(crees.length,'tâche ajoutée','tâches ajoutées'):''),()=>L.annuler());
 }
-function changerEtapeTache(t,e,ordre){
-  const avant=clone(t),anc=t.etape;if(ordre!=null)t.ordre=ordre;
-  if(anc!==e){t.etape=e;noter(t,'Déplacée vers « '+nomDe(ET,e)+' »');
-    const m=DB.missions.get(t.mission);let mAvant=null;
-    if(e==='termine'&&m&&['rapport','en_cours','a_faire'].includes(m.statut)){mAvant=clone(m);m.statut='validee';m.messages.push({id:uid(),de:'moi',qui:monNom(),type:'a',texte:'Mission validée (tâche terminée)',date:Date.now(),resultat:''});marquer('missions',m.id)}
-    marquer('taches',t.id);rendre();majTiroir();
-    toast('Déplacée vers « '+nomDe(ET,e)+' »',()=>{restaurer('taches',avant);if(mAvant)restaurer('missions',mAvant);rendre();majTiroir()});
-  }else{marquer('taches',t.id);rendre()}
+function changerEtapeTache(t,e,ordre,silencieux){
+  const raison=peutAller(t,e);
+  if(raison){if(!silencieux){toast(raison);rendre(true);majTiroir(true)}return false}
+  const L=lot(),anc=t.etape;L.garder('taches',t);if(ordre!=null)t.ordre=ordre;
+  if(anc===e){marquer('taches',t.id);rendre();return true}
+  t.etape=e;
+  if(e==='backlog'||e==='production'){if(t.qualite.resultat){t.qualite=nQ(null)}}
+  if(e==='termine'){noter(t,'Validée et terminée par '+monNom());for(const m of missionsDe(t.id))if(['rapport','en_cours','prete','a_faire','pause'].includes(m.statut)){L.garder('missions',m);m.statut='validee';m.verrou=null;msgMission(m,'a','Mission validée (tâche terminée)');marquer('missions',m.id)}}
+  else noter(t,'Déplacée vers « '+nomDe(ET,e)+' »');
+  marquer('taches',t.id);
+  if(!silencieux){rendre();majTiroir();toast(e==='termine'?'Tâche validée et terminée':'Déplacée vers « '+nomDe(ET,e)+' »',()=>L.annuler())}
+  return true;
 }
-function choisirAgent(t){
-  const all=[...DB.agents.values()].filter(a=>dispo(a)&&autorise(a,t.jeu));
-  const gd=DB.agents.get(DB.studio.gameDirector);
-  if(['audit','validation'].includes(t.etape)&&gd&&all.includes(gd))return gd;
-  const comp=a=>!t.competence||a.competences.includes(t.competence),autres=all.filter(a=>a.id!==DB.studio.gameDirector);
-  let c=autres.filter(comp);if(!c.length)c=all.filter(comp);if(!c.length)c=autres;if(!c.length)c=all;
+/* choix d'un agent : la compétence demandée est obligatoire ; le Game Director coordonne et audite */
+function choisirAgent(t,type,exclure){
+  const gd=DB.studio.gameDirector;
+  const all=vivants('agents').filter(a=>dispo(a)&&autorise(a,t.jeu)&&a.id!==exclure);
+  let c;
+  if(type==='audit'){
+    const g=all.find(a=>a.id===gd);if(g)return g;
+    c=all.filter(a=>a.competences.includes('Tests')||a.competences.includes('Coordination')||(t.competence&&a.competences.includes(t.competence)));
+  }else{
+    c=all.filter(a=>t.competence?a.competences.includes(t.competence):a.id!==gd);
+    if(!t.competence&&!c.length)c=all;
+  }
   c.sort((a,b)=>charge(a.id)-charge(b.id)||TYPES.findIndex(x=>x.id===a.type)-TYPES.findIndex(x=>x.id===b.type));
   return c[0]||null;
 }
-function creerMission(t,a,mode){
-  const id=uid(),j=DB.jeux.get(t.jeu);
-  const m=nMission({id,tache:t.id,jeu:t.jeu,agent:a.id,titre:t.titre,statut:'a_faire',mode,branche:'mission/'+id+'-'+slug(t.titre),cree:Date.now(),messages:[{id:uid(),de:'moi',qui:monNom(),type:'a',texte:'Mission créée et confiée à '+a.nom+(mode==='auto'?' (attribution automatique)':''),date:Date.now()}]},id);
+function creerMission(t,a,mode,type){
+  const id=uid(),j=vivant('jeux',t.jeu),prod=type==='audit'?prodCourante(t):null;
+  const m=nMission({id,type,tache:t.id,jeu:t.jeu,agent:a.id,titre:(type==='audit'?'Audit : ':'')+t.titre,statut:'a_faire',mode,priorite:t.priorite,branche:type==='audit'?(prod?prod.branche:''):'mission/'+id+'-'+slug(t.titre),pr:type==='audit'&&prod?prod.pr:'',cree:Date.now(),messages:[]},id);
+  msgMission(m,'a',(type==='audit'?'Audit confié à ':'Mission confiée à ')+a.nom+(mode==='auto'?' (attribution automatique)':''));
   DB.missions.set(id,m);marquer('missions',id);
-  t.mission=id;t.responsable=a.id;if(t.etape==='backlog')t.etape='production';noter(t,'Confiée à '+a.nom+(mode==='auto'?' (automatique)':'')+(j?'':''));marquer('taches',t.id);
+  t.missions=uniq([...t.missions,id]);t.mission=id;t.attente='';
+  if(type!=='audit'){t.responsable=a.id;if(t.etape==='backlog')t.etape='production'}
+  noter(t,(type==='audit'?'Audit confié à ':'Confiée à ')+a.nom+(mode==='auto'?' (automatique)':''));marquer('taches',t.id);
   return m;
 }
-function attribuer(t,aid,mode){
-  const a=DB.agents.get(aid);if(!a)return 'Choisissez un agent.';
+function attribuer(t,aid,mode,type,L){
+  const a=vivant('agents',aid);if(!a)return 'Choisissez un agent.';
   if(!autorise(a,t.jeu))return 'Ce jeu n’est pas dans le périmètre de '+a.nom+' (page Agents → '+a.nom+' → Périmètre).';
-  const avT=clone(t),m=creerMission(t,a,mode);rendre();majTiroir();
-  toast('Mission créée pour '+a.nom,()=>{retirer('missions',m.id);restaurer('taches',avT);rendre();majTiroir()});
+  if(type==='audit'){const p=prodCourante(t);if(p&&p.agent===a.id)return 'L’audit doit être fait par un autre agent que le producteur ('+a.nom+').';if(peutAller(t,'audit')&&t.etape!=='audit')return peutAller(t,'audit')}
+  else{const d=depsNonFinies(t);if(d.length)return 'Cette tâche attend la fin de : '+d.map(x=>'« '+x.titre+' »').join(', ')+'.';const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))return 'Une mission de production est déjà en cours pour cette tâche.'}
+  const own=!L;L=L||lot();L.garder('taches',t);const m=creerMission(t,a,mode,type);L.neuf('missions',m.id);
+  if(own){rendre();majTiroir(true);toast((type==='audit'?'Audit confié à ':'Mission créée pour ')+a.nom+(t.competence&&!a.competences.includes(t.competence)&&type!=='audit'?' (attention : compétence « '+t.competence+' » absente)':''),()=>L.annuler())}
   return m;
+}
+function lancerAudit(t,mode,L){
+  const p=prodCourante(t),a=choisirAgent(t,'audit',p?p.agent:'');
+  if(!a){if(t.attente!=='audit'){t.attente='audit';noter(t,'Audit impossible : aucun autre agent disponible et autorisé');marquer('taches',t.id)}return null}
+  return attribuer(t,a.id,mode,'audit',L);
 }
 function attributionAuto(liste){
-  const lot=[];let sans=0;
-  for(const t of liste){if(DB.missions.has(t.mission)&&!['validee','refusee'].includes(DB.missions.get(t.mission).statut))continue;const a=choisirAgent(t);if(!a){sans++;continue}lot.push({t:clone(t),m:creerMission(t,a,'auto').id})}
-  rendre();majTiroir();
-  if(!lot.length){toast(sans?'Aucun agent disponible et autorisé pour ces tâches.':'Rien à attribuer.');return}
-  toast(pl(lot.length,'mission créée','missions créées')+(sans?' · '+sans+' sans agent disponible':''),()=>{lot.forEach(x=>{retirer('missions',x.m);restaurer('taches',x.t)});rendre();majTiroir()});
+  const L=lot();let n=0,att=0,dep=0;
+  for(const t of liste){
+    const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))continue;
+    L.garder('taches',t);
+    if(depsNonFinies(t).length){if(t.attente&&t.attente!=='audit'){t.attente='';marquer('taches',t.id)}dep++;continue}
+    const a=choisirAgent(t,'production');
+    if(!a){const msg='Aucun agent disponible avec la compétence « '+(t.competence||'demandée')+' »';if(t.attente!==msg){t.attente=msg;noter(t,msg+' : signalé au Game Director');marquer('taches',t.id)}att++;continue}
+    const m=attribuer(t,a.id,'auto','production',L);if(typeof m!=='string')n++;
+  }
+  rendre(true);majTiroir(true);
+  if(!n&&!att&&!dep){toast('Rien à attribuer.');return}
+  toast((n?pl(n,'mission créée','missions créées'):'Aucune mission créée')+(dep?' · '+dep+' attend'+(dep>1?'ent':'')+' la fin d’autres tâches':'')+(att?' · '+att+' sans agent compétent (voir Mes validations)':''),n?()=>L.annuler():null);
 }
 function consignes(m){
-  const t=DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),acts=a?a.perimetre.actions:[];
-  const L=['# Mission '+m.id+' — '+m.titre,''];
+  const t=vivant('taches',m.tache)||DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),acts=a?a.perimetre.actions:[];
+  const L=['# '+(m.type==='audit'?'Audit':'Mission')+' '+m.id+(m.tentative>1?' (tentative '+m.tentative+')':'')+' — '+m.titre,''];
   L.push('Jeu : '+(j?j.nom:'?')+(j&&j.depot?' (dépôt GitHub : '+j.depot+')':''));
-  if(m.branche)L.push('Branche de travail : '+m.branche+' (à créer à partir de la branche principale)');
+  if(m.type==='audit'){const p=t&&prodCourante(t);L.push('Tu es l’auditeur indépendant : tu vérifies le travail de '+(p?agentNom(p.agent):'un autre agent')+', tu ne le refais pas.');if(m.pr)L.push('Pull request à vérifier : '+m.pr);if(m.branche)L.push('Branche à vérifier : '+m.branche);const rp=p&&[...p.messages].reverse().find(x=>x.type==='rapport');if(rp)L.push('','## Rapport du producteur ('+rp.resultat+')',rp.texte)}
+  else if(m.branche)L.push('Branche de travail : '+m.branche+' (à créer à partir de la branche principale ; ne jamais écrire directement dans la branche principale)');
   if(a)L.push('Ton rôle : '+(a.role||a.nom));
   if(a&&a.consignes.trim())L.push('','## Consignes permanentes',a.consignes.trim());
   L.push('','## Périmètre autorisé','Actions permises : '+(ACTIONS.filter(x=>acts.includes(x.id)).map(x=>x.nom.toLowerCase()).join(', ')||'aucune'));
@@ -366,61 +577,101 @@ function consignes(m){
   const corr=m.messages.filter(x=>x.de==='moi'&&x.type==='instruction');if(corr.length)L.push('','## Corrections et précisions demandées',...corr.map(x=>'- '+x.texte));
   if(j&&j.decisions.length)L.push('','## Décisions validées (à respecter)',...j.decisions.map(d=>'- '+d.texte));
   if(j&&j.gdd.trim())L.push('','## Cahier des charges (extrait)',j.gdd.trim().slice(0,4000)+(j.gdd.trim().length>4000?'\n[…]':''));
-  L.push('','## Rapport attendu','Termine ta réponse par ce rapport :','RÉSULTAT : PASS, FAIL ou BLOCKED','CE QUI A ÉTÉ FAIT : …','COMMITS / PULL REQUEST : …','PROBLÈMES OU QUESTIONS : …');
+  L.push('','## Rapport attendu','Termine ta réponse par ce rapport :','RÉSULTAT : PASS, FAIL ou BLOCKED',m.type==='audit'?'CE QUI A ÉTÉ VÉRIFIÉ : …':'CE QUI A ÉTÉ FAIT : …','COMMITS / PULL REQUEST : …','PROBLÈMES OU QUESTIONS : …');
   return L.join('\n');
 }
-function msgMission(m,type,texte,de,res){m.messages.push({id:uid(),de:de||'moi',qui:(de||'moi')==='moi'?monNom():'',type,texte,date:Date.now(),resultat:res||''})}
+function msgMission(m,type,texte,de,res){m.messages.push({id:uid(),de:de||'moi',qui:(de||'moi')==='moi'?monNom():'',type,texte,date:Date.now(),resultat:res||'',run:''})}
+/* rapport d'un agent : fait avancer la tâche selon le circuit */
 function rapport(m,texte,res){
-  const avM=clone(m),t=DB.taches.get(m.tache),avT=t?clone(t):null;
-  msgMission(m,'rapport',texte,m.agent,res);m.resultat=res;m.statut=res==='BLOCKED'?'bloquee':'rapport';
-  const mt=m.pr?'':(/(https:\/\/github\.com\/\S+\/pull\/\d+)/.exec(texte)||[])[1];if(mt)m.pr=mt;
-  marquer('missions',m.id);
-  if(t){t.qualite={resultat:res,note:'Rapport de '+agentNom(m.agent),date:Date.now()};if(res==='PASS'&&['backlog','production'].includes(t.etape))t.etape='audit';if(res==='FAIL')t.etape='production';noter(t,'Rapport de '+agentNom(m.agent)+' : '+res);marquer('taches',t.id)}
-  rendre();majTiroir();toast('Rapport enregistré : '+QRN[res],()=>{restaurer('missions',avM);if(avT)restaurer('taches',avT);rendre();majTiroir()});
+  const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);
+  msgMission(m,'rapport',texte,m.agent,res);m.resultat=res;m.statut=res==='BLOCKED'?'bloquee':'rapport';m.verrou=null;
+  const pr=(/(https:\/\/github\.com\/[^\s)]+\/pull\/\d+)/.exec(texte)||[])[1];if(pr&&!m.pr)m.pr=pr;
+  const cm=texte.match(/\b[0-9a-f]{7,40}\b/g);if(cm)m.preuves.commits=uniq([...m.preuves.commits,...cm.filter(x=>/[a-f]/.test(x)&&/\d/.test(x))]);
+  marquer('missions',m.id);let suite='';
+  if(t){
+    if(m.type==='production'){
+      noter(t,'Rapport de '+agentNom(m.agent)+' : '+res);
+      if(res==='PASS'){if(['backlog','production'].includes(t.etape))t.etape='audit';t.qualite=nQ(null);
+        if(DB.studio.autoAudit){const a=lancerAudit(t,'auto',L);suite=a&&typeof a!=='string'?' · audit confié à '+agentNom(a.agent):' · aucun auditeur disponible'}}
+      else if(res==='FAIL')t.etape='production';
+    }else{
+      t.qualite={resultat:res,note:'Audit de '+agentNom(m.agent),date:Date.now(),par:m.agent,source:'audit'};
+      noter(t,'Audit de '+agentNom(m.agent)+' : '+res);
+      if(res==='PASS'){t.etape='validation';suite=' · la tâche attend votre validation'}
+      else if(res==='FAIL'){t.etape='production';m.statut='validee';msgMission(m,'a','Audit pris en compte : correction relancée');const p=prodCourante(t);if(p){L.garder('missions',p);p.statut='en_cours';p.tentative++;p.resultat='';msgMission(p,'instruction','Correction demandée après l’audit de '+agentNom(m.agent)+' : '+texte.slice(0,1500));marquer('missions',p.id);suite=' · correction relancée pour '+agentNom(p.agent)}}
+    }
+    marquer('taches',t.id);
+  }
+  rendre();majTiroir(true);toast('Rapport enregistré : '+res+suite,()=>L.annuler());
 }
-function statutMission(m,st,texte,tacheEtape){
-  const avM=clone(m),t=DB.taches.get(m.tache),avT=t?clone(t):null;
-  m.statut=st;if(texte)msgMission(m,st==='en_cours'&&avM.statut!=='a_faire'?'instruction':'a',texte);marquer('missions',m.id);
-  if(t&&tacheEtape&&t.etape!==tacheEtape){t.etape=tacheEtape;noter(t,'Déplacée vers « '+nomDe(ET,tacheEtape)+' »');marquer('taches',t.id)}
-  rendre();majTiroir();toast('Mission : '+nomDe(MS,st),()=>{restaurer('missions',avM);if(avT)restaurer('taches',avT);rendre();majTiroir()});
+/* commandes d'une mission */
+function commande(m,act,texte){
+  const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);let msg='';
+  if(act==='lancer'){m.statut='prete';msgMission(m,'a','Mission lancée : l’orchestrateur peut l’exécuter');msg='Mission lancée'}
+  else if(act==='envoyee'){m.statut='en_cours';msgMission(m,'a','Consignes envoyées à la main à '+agentNom(m.agent));msg='Mission en cours'}
+  else if(act==='pause'){m.statut='pause';msgMission(m,'a','Mission mise en pause');msg='Mission en pause'}
+  else if(act==='reprendre'){m.statut='prete';msgMission(m,'a','Mission reprise');msg='Mission reprise'}
+  else if(act==='annuler'){m.statut='refusee';m.verrou=null;msgMission(m,'a','Mission annulée'+(texte?' : '+texte:''));if(t&&t.mission===m.id){t.mission='';if(m.type==='production'&&t.etape==='production')t.etape='backlog';marquer('taches',t.id)}msg='Mission annulée'}
+  else if(act==='corriger'){m.statut='en_cours';m.tentative++;m.resultat='';m.verrou=null;msgMission(m,'instruction',texte);if(t&&m.type==='production'&&t.etape!=='production'){t.etape='production';t.qualite=nQ(null);noter(t,'Correction demandée à '+agentNom(m.agent));marquer('taches',t.id)}msg='Correction demandée (tentative '+m.tentative+')'}
+  else if(act==='deverrouiller'){m.verrou=null;msgMission(m,'a','Verrou retiré à la main par '+monNom());msg='Verrou retiré'}
+  marquer('missions',m.id);rendre();majTiroir(true);toast(msg,()=>L.annuler());
+}
+function validerTache(t){return changerEtapeTache(t,'termine')}
+function renvoyerProduction(t,texte){
+  const L=lot();L.garder('taches',t);const p=prodCourante(t);
+  t.etape='production';t.qualite=nQ(null);noter(t,'Renvoyée en production par '+monNom()+(texte?' : '+texte:''));marquer('taches',t.id);
+  if(p){L.garder('missions',p);p.statut='en_cours';p.tentative++;p.resultat='';msgMission(p,'instruction',texte||'Reprendre le travail : voir les remarques de validation.');marquer('missions',p.id)}
+  rendre();majTiroir(true);toast('Renvoyée en production'+(p?' · correction demandée à '+agentNom(p.agent):''),()=>L.annuler());
+}
+/* ce qui demande votre intervention */
+function validations(){
+  const G={valider:[],rapports:[],questions:[],attente:[],preuves:[],audit:[]};
+  for(const t of vivants('taches')){
+    if(t.etape==='validation'&&t.qualite.resultat==='PASS')G.valider.push(t);
+    if(t.attente&&t.etape!=='termine')(t.attente==='audit'?G.audit:G.attente).push(t);
+    if(t.etape==='audit'&&!t.attente&&!(auditCourant(t)&&ACTIVES.includes(auditCourant(t).statut)))G.audit.push(t);
+  }
+  for(const m of vivants('missions')){
+    if((m.statut==='rapport'&&m.resultat!=='PASS')||m.statut==='bloquee')G.rapports.push(m);
+    const der=m.messages[m.messages.length-1];if(der&&der.type==='question'&&ACTIVES.includes(m.statut))G.questions.push(m);
+    if(m.preuves.verif&&!m.preuves.verif.ok&&ACTIVES.includes(m.statut))G.preuves.push(m);
+  }
+  G.total=G.valider.length+G.rapports.length+G.questions.length+G.attente.length+G.preuves.length+G.audit.length;
+  return G;
 }
 function aTraiter(){
-  const L=[],auj=today();
-  for(const m of DB.missions.values()){
-    if(m.statut==='rapport')L.push({niv:2,txt:'Rapport à valider',sous:m.titre+' · '+agentNom(m.agent),open:'m:'+m.id,q:m.resultat});
-    else if(m.statut==='bloquee')L.push({niv:3,txt:'Mission bloquée',sous:m.titre+' · '+agentNom(m.agent),open:'m:'+m.id,q:'BLOCKED'});
-    else if(m.statut==='a_faire')L.push({niv:1,txt:'Consignes à envoyer à '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id});
-  }
-  for(const t of DB.taches.values()){
-    if(t.etape==='termine')continue;
-    if(t.etape==='validation')L.push({niv:2,txt:'Tâche à valider',sous:t.titre,open:'t:'+t.id});
-    else if(t.qualite.resultat==='FAIL'&&!(DB.missions.get(t.mission)&&['rapport','en_cours','a_faire'].includes(DB.missions.get(t.mission).statut)))L.push({niv:3,txt:'Test en échec',sous:t.titre,open:'t:'+t.id,q:'FAIL'});
-    else if(t.qualite.resultat==='BLOCKED'&&!(DB.missions.get(t.mission)&&DB.missions.get(t.mission).statut==='bloquee'))L.push({niv:3,txt:'Tâche bloquée',sous:t.titre,open:'t:'+t.id,q:'BLOCKED'});
-    if(t.echeance&&t.echeance<auj)L.push({niv:2,txt:'En retard de '+pl(ecart(t.echeance,auj),'jour','jours'),sous:t.titre,open:'t:'+t.id});
-  }
-  for(const a of DB.agents.values())if(a.actif&&a.quotaJusqua&&a.quotaJusqua>=auj)L.push({niv:0,txt:a.nom+' : quota épuisé jusqu’au '+fD(a.quotaJusqua),sous:a.quotaNote,open:'a:'+a.id});
+  const L=[],auj=today(),G=validations();
+  G.valider.forEach(t=>L.push({niv:2,txt:'Tâche à valider',sous:t.titre,open:'t:'+t.id,q:'PASS'}));
+  G.rapports.forEach(m=>L.push({niv:3,txt:m.statut==='bloquee'?'Mission bloquée':'Rapport en échec',sous:m.titre+' · '+agentNom(m.agent),open:'m:'+m.id,q:m.resultat||'BLOCKED'}));
+  G.questions.forEach(m=>L.push({niv:2,txt:'Question de '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id}));
+  G.preuves.forEach(m=>L.push({niv:3,txt:'Pull request à vérifier (hors périmètre ?)',sous:m.titre,open:'m:'+m.id}));
+  G.attente.forEach(t=>L.push({niv:1,txt:'En attente',sous:t.titre+' · '+t.attente,open:'t:'+t.id}));
+  G.audit.forEach(t=>L.push({niv:2,txt:'Audit à confier',sous:t.titre,open:'t:'+t.id}));
+  for(const m of vivants('missions'))if(m.statut==='a_faire')L.push({niv:1,txt:'Mission à lancer ou à envoyer à '+agentNom(m.agent),sous:m.titre,open:'m:'+m.id});
+  for(const t of vivants('taches'))if(t.etape!=='termine'&&t.echeance&&t.echeance<auj)L.push({niv:2,txt:'En retard de '+pl(ecart(t.echeance,auj),'jour','jours'),sous:t.titre,open:'t:'+t.id});
+  for(const a of vivants('agents')){const q=quotaMoteur(a);if(a.actif&&q)L.push({niv:0,txt:a.nom+' : quota '+nomDe(MOTEURS,a.type)+' épuisé jusqu’au '+fD(q.jusqua),sous:q.note,open:'a:'+a.id})}
   return L.sort((x,y)=>y.niv-x.niv);
 }
-
 /* ================= vues ================= */
-let VUE='accueil',VID='',ONGLET='taches',FT={jeu:'',agent:'',pri:'',q:''},FM='actives',FH={jeu:'',type:'',q:''},GDDV='ecrire',enAttente=false;
+let VUE='accueil',VID='',ONGLET='taches',FT={jeu:'',agent:'',pri:'',q:'',section:''},FM='actives',FH={jeu:'',type:'',q:''},FB={q:'',cat:'',statut:'',jeu:''},GDDV='ecrire',enAttente=false;
+let TRI={k:'etape',d:1};const SEL=new Set();let CALM=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})();
 const ghCache={};
 const page=()=>$('#page');
+const VUES=['accueil','validations','jeux','jeu','taches','missions','agents','biblio','historique','reglages'];
 function route(){
   const h=decodeURIComponent(location.hash.slice(1))||'accueil';
   if(h.startsWith('rejoindre='))return;
-  let v=h,id='';if(h.startsWith('jeu-')){v='jeu';id=h.slice(4);if(!DB.jeux.has(id))v='jeux'}
-  if(!['accueil','jeux','jeu','taches','missions','agents','historique','reglages'].includes(v))v='accueil';
-  if(v!==VUE||id!==VID){if(id!==VID)FT.section='';VUE=v;VID=id;if(v==='jeu')ONGLET=PREF.onglet||'taches'}
+  let v=h,id='';if(h.startsWith('jeu-')){v='jeu';id=h.slice(4);if(!vivant('jeux',id))v='jeux'}
+  if(!VUES.includes(v))v='accueil';
+  if(v!==VUE||id!==VID){if(id!==VID)FT.section='';SEL.clear();VUE=v;VID=id;if(v==='jeu')ONGLET=PREF.onglet||'taches'}
   $('#more').hidden=true;rendre(true);window.scrollTo(0,0);
 }
 function majNav(){
-  const n=aTraiter().filter(x=>x.niv>=2).length;
+  const n=validations().total;
   $$('[data-badge]').forEach(b=>{b.textContent=n;b.hidden=!n});
   $$('[data-nav]').forEach(a=>{const on=a.dataset.nav===(VUE==='jeu'?'jeux':VUE);a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  majSync();
-  const pers=[...new Set([monNom(),...[...DB.jeux.values()].map(j=>j.demandeur),...[...DB.agents.values()].map(a=>a.nom)].map(s=>S(s).trim()).filter(Boolean))];
-  setDl('l-pers',pers);setDl('l-genres',[...new Set([...GENRES,...[...DB.jeux.values()].map(j=>j.genre).filter(Boolean)])]);setDl('l-roles',ROLES);
+  const pers=[...new Set([monNom(),...vivants('jeux').map(j=>j.demandeur),...vivants('agents').map(a=>a.nom)].map(s=>S(s).trim()).filter(Boolean))];
+  setDl('l-pers',pers);setDl('l-genres',[...new Set([...GENRES,...vivants('jeux').map(j=>j.genre).filter(Boolean)])]);setDl('l-roles',ROLES);
 }
 function setDl(id,l){const h=l.map(v=>`<option value="${esc(v)}">`).join('');const e=document.getElementById(id);if(e&&e._h!==h){e.innerHTML=h;e._h=h}}
 function rendre(force){
@@ -428,33 +679,46 @@ function rendre(force){
   if(drag&&drag.on){aRendre=true;return}
   majNav();
   const ae=document.activeElement;
-  if(!force&&ae&&page().contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')){enAttente=true;return}
-  if(!force&&REV===REV_VU)return;
+  if(!force&&ae&&page().contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')){enAttente=true;majSync();return}
+  if(!force&&REV===REV_VU){majSync();return}
   REV_VU=REV;enAttente=false;
-  const sc=$$('.board',page()).map(b=>b.scrollLeft);
-  page().innerHTML=({accueil:vAccueil,jeux:vJeux,jeu:vJeu,taches:vTaches,missions:vMissions,agents:vAgents,historique:vHistorique,reglages:vReglages}[VUE])();
-  $$('.board',page()).forEach((b,i)=>{if(sc[i])b.scrollLeft=sc[i]});
+  const sc=$$('.board,.gantt',page()).map(b=>b.scrollLeft);
+  page().innerHTML=({accueil:vAccueil,validations:vValidations,jeux:vJeux,jeu:vJeu,taches:vTaches,missions:vMissions,agents:vAgents,biblio:vBiblio,historique:vHistorique,reglages:vReglages}[VUE])();
+  $$('.board,.gantt',page()).forEach((b,i)=>{if(sc[i])b.scrollLeft=sc[i]});
   if(VUE==='jeu'&&ONGLET==='github')chargerGitHub();
+  if(VUE==='biblio')chargerVignettes();
   majSync();
 }
 const VIDE_SVG='<svg viewBox="0 0 220 160" aria-hidden="true"><ellipse cx="110" cy="149" rx="94" ry="7" fill="#2c382f" opacity=".12"/><rect x="10" y="18" width="60" height="112" rx="12" fill="#8fc1de"/><rect x="80" y="8" width="60" height="122" rx="12" fill="#e2b23c"/><rect x="150" y="26" width="60" height="104" rx="12" fill="#7f9f84"/><g fill="#fffcf6"><rect x="18" y="30" width="44" height="22" rx="6"/><rect x="18" y="58" width="44" height="22" rx="6"/><rect x="88" y="20" width="44" height="22" rx="6"/><rect x="88" y="48" width="44" height="22" rx="6"/><rect x="158" y="38" width="44" height="22" rx="6"/><rect x="158" y="66" width="44" height="22" rx="6"/></g><path d="M78 96h64a20 20 0 0 1 19.4 15.2l5.2 21a11 11 0 0 1-18.8 10.1L139 133H81l-8.8 9.3a11 11 0 0 1-18.8-10.1l5.2-21A20 20 0 0 1 78 96z" fill="#cf6a43"/><path d="M83 108v16M75 116h16" stroke="#fffcf6" stroke-width="5" stroke-linecap="round"/><circle cx="134" cy="111" r="4.6" fill="#fffcf6"/><circle cx="145" cy="120" r="4.6" fill="#e2b23c"/></svg>';
+/* ---------- tableau de bord ---------- */
 function carteJeuBord(j){
   const ts=tachesDe(j.id),n=ts.length,f=ts.filter(t=>t.etape==='termine').length,p=n?Math.round(f/n*100):0,e=Math.max(0,EJ.findIndex(x=>x.id===j.etape));
   const bl=ts.filter(t=>t.etape!=='termine'&&t.qualite.resultat==='BLOCKED').length,fa=ts.filter(t=>t.etape!=='termine'&&t.qualite.resultat==='FAIL').length;
   const jal=j.jalons.filter(x=>!x.fait&&x.date).sort((a,b)=>a.date<b.date?-1:1)[0];
   return `<button class="gc" type="button" style="--c:${col(j.couleur)}" data-go="jeu-${esc(j.id)}"><h3><span class="dot"></span>${esc(j.nom)}</h3><div class="pipe" aria-hidden="true">${EJ.map((x,i)=>`<i class="${i<=e?'on':''}"></i>`).join('')}</div><div class="row">${chipDe(EJ,j.etape)}<span class="mu">${n?f+'/'+n+' tâches · '+p+' %':'Aucune tâche'}</span></div><div class="bar"><i style="width:${p}%"></i></div>${bl||fa||jal?`<div class="row small">${bl?chipQ('BLOCKED')+' '+bl:''}${fa?chipQ('FAIL')+' '+fa:''}${jal?`<span class="mu">Prochain jalon : ${esc(jal.nom)}, ${fD(jal.date)}</span>`:''}</div>`:''}</button>`;
 }
+function activite(){
+  const ordre=['en_cours','prete','a_faire','pause','bloquee','rapport'];
+  return agentsTries().map(a=>{
+    const ms=vivants('missions').filter(m=>m.agent===a.id&&ACTIVES.includes(m.statut)).sort((x,y)=>ordre.indexOf(x.statut)-ordre.indexOf(y.statut)||PRI.findIndex(p=>p.id===y.priorite)-PRI.findIndex(p=>p.id===x.priorite));
+    const m=ms[0]||null,j=m&&DB.jeux.get(m.jeu),q=quotaMoteur(a);
+    const etat=m?(m.verrou&&m.verrou.jusqua>Date.now()?'En cours (exécution)':nomDe(MS,m.statut)):q?'Quota épuisé':dispo(a)?'Disponible':'Indisponible';
+    const der=Math.max(0,...vivants('missions').flatMap(x=>[...x.messages.filter(y=>y.de===a.id).map(y=>y.date),...x.executions.filter(y=>y.agent===a.id).map(y=>y.fin||y.debut)]));
+    const err=vivants('missions').flatMap(x=>x.executions).filter(x=>x.agent===a.id&&x.statut==='erreur'&&x.debut>Date.now()-7*864e5).length;
+    return{a,m,j,etat,der,err,n:ms.length};
+  });
+}
 function vAccueil(){
-  const jeux=[...DB.jeux.values()].sort(byOrd),todo=aTraiter(),ts=[...DB.taches.values()];
-  const enProd=jeux.filter(j=>j.etape!=='publie').length,enCours=ts.filter(t=>['production','audit','validation'].includes(t.etape)).length,aVal=todo.filter(x=>x.niv===2).length,bloq=todo.filter(x=>x.niv===3).length;
-  const titre=!jeux.length?'Prêt à démarrer':bloq?'Des points bloquent la production':aVal?'Des éléments attendent votre validation':'Tout avance normalement';
+  const jeux=vivants('jeux').sort(byOrd),todo=aTraiter(),ts=vivants('taches'),G=validations();
+  const enProd=jeux.filter(j=>j.etape!=='publie').length,enCours=ts.filter(t=>['production','audit','validation'].includes(t.etape)).length,bloq=todo.filter(x=>x.niv===3).length;
+  const titre=!jeux.length?'Prêt à démarrer':bloq?'Des points bloquent la production':G.total?'Des éléments attendent votre décision':'Tout avance normalement';
   let h=`<div class="hello"><p class="eyebrow">Tableau de bord</p><h1>${titre}</h1></div>`;
-  if(!jeux.length)h+=`<div class="vide">${VIDE_SVG}<div><h2>Aucun jeu pour l’instant</h2><p>Déposez votre première demande de jeu. Elle avancera d’étape en étape jusqu’à « Publié », avec ses tâches, ses missions confiées aux agents et son cahier des charges.</p><div class="btns"><button class="btn" type="button" data-act="jeu-new">Déposer une demande de jeu</button>${DB.agents.size?'':'<button class="btn ghost" type="button" data-act="agents-def">Créer les agents proposés</button>'}</div></div></div>`;
-  h+=`<div class="kpis${jeux.length?'':' sec'}"><div class="kpi t-brand"><b>${enProd}</b><span>${enProd>1?'jeux en production':'jeu en production'}</span></div><div class="kpi t-pos"><b>${enCours}</b><span>tâches en cours</span></div><div class="kpi t-acc"><b>${aVal}</b><span>à valider</span></div><div class="kpi${bloq?' t-neg':''}"><b>${bloq}</b><span>bloquées ou en échec</span></div></div>`;
+  if(!jeux.length)h+=`<div class="vide">${VIDE_SVG}<div><h2>Aucun jeu pour l’instant</h2><p>Déposez votre première demande de jeu. Avec le modèle « Standard StudioIA », ses départements et ses tâches sont créés d’un coup, avec leurs dépendances.</p><div class="btns"><button class="btn" type="button" data-act="jeu-new">Déposer une demande de jeu</button>${vivants('agents').length?'':'<button class="btn ghost" type="button" data-act="agents-def">Créer les agents proposés</button>'}</div></div></div>`;
+  h+=`<div class="kpis${jeux.length?'':' sec'}"><div class="kpi t-brand"><b>${enProd}</b><span>${enProd>1?'jeux en production':'jeu en production'}</span></div><div class="kpi t-pos"><b>${enCours}</b><span>tâches en cours</span></div><a class="kpi t-acc" href="#validations" style="color:inherit;text-decoration:none"><b>${G.total}</b><span>à décider (Mes validations)</span></a><div class="kpi${bloq?' t-neg':''}"><b>${bloq}</b><span>bloquées ou en échec</span></div></div>`;
   if(jeux.length)h+=`<div class="panel"><div class="ph"><h2>Avancement des jeux</h2><a class="btn sm ghost" href="#jeux">Tous les jeux</a></div><div class="gcards">${jeux.map(carteJeuBord).join('')}</div></div>`;
-  const ag=agentsTries();
-  h+=`<div class="grid2 sec"><div class="panel"><div class="ph"><h2>À traiter</h2></div>${todo.length?`<div class="rows">${todo.slice(0,12).map(x=>`<div class="rowi" data-open="${x.open}" tabindex="0"><div class="tl"><b>${esc(x.txt)}</b><small>${esc(x.sous)}</small></div>${chipQ(x.q)}</div>`).join('')}</div>`:'<p class="empty">Rien à traiter pour l’instant.</p>'}</div>
-  <div class="panel"><div class="ph"><h2>Agents</h2><a class="btn sm ghost" href="#agents">Gérer</a></div>${ag.length?`<div class="rows">${ag.map(a=>`<div class="rowi" data-open="a:${esc(a.id)}" tabindex="0">${av(a.nom)}<div class="tl"><b>${esc(a.nom)}</b><small>${esc(a.role||nomDe(TYPES,a.type))} · ${pl(charge(a.id),'mission','missions')} en cours</small></div>${dispo(a)?'<span class="chip" style="--c:#2E9B6A">Disponible</span>':'<span class="chip pl">Indisponible</span>'}</div>`).join('')}</div>`:`<p class="empty">Aucun agent.</p><button class="btn sm ghost" type="button" data-act="agents-def">Créer les agents proposés</button>`}</div></div>`;
+  const act=activite();
+  h+=`<div class="grid2 sec"><div class="panel"><div class="ph"><h2>À traiter</h2><a class="btn sm ghost" href="#validations">Mes validations</a></div>${todo.length?`<div class="rows">${todo.slice(0,10).map(x=>`<div class="rowi" data-open="${x.open}" tabindex="0"><div class="tl"><b>${esc(x.txt)}</b><small>${esc(x.sous)}</small></div>${chipQ(x.q)}</div>`).join('')}</div>`:'<p class="empty">Rien à traiter pour l’instant.</p>'}</div>
+  <div class="panel"><div class="ph"><h2>Activité des agents</h2><a class="btn sm ghost" href="#agents">Détails</a></div>${act.length?`<div class="rows">${act.map(x=>`<div class="rowi" data-open="${x.m?'m:'+esc(x.m.id):'a:'+esc(x.a.id)}" tabindex="0">${av(x.a.nom)}<div class="tl"><b>${esc(x.a.nom)}${x.a.role?' · <span class="mu" style="font-weight:500">'+esc(x.a.role)+'</span>':''}</b><small>${x.m?esc((x.j||{}).nom||'')+' · '+esc(x.m.titre):'Aucune mission'}</small></div><span class="chip${x.m?'':' pl'}" ${x.m?`style="--c:${col((byId(MS,x.m.statut)||MS[0]).c)}"`:''}>${esc(x.etat)}</span></div>`).join('')}</div>`:`<p class="empty">Aucun agent.</p><button class="btn sm ghost" type="button" data-act="agents-def">Créer les agents proposés</button>`}</div></div>`;
   if(DB.pc)h+=`<div class="panel sec">${blocPc()}</div>`;
   return h;
 }
@@ -463,33 +727,97 @@ function blocPc(){
   const min=p.date?Math.round((Date.now()-p.date)/60000):null,eteint=min==null||min>10;
   return `<div class="ph"><h2>Ordinateur de production${p.machine?' : '+esc(p.machine):''}</h2>${eteint?'<span class="chip q-FAIL">Éteint ou hors ligne ?</span>':'<span class="chip q-PASS">En ligne</span>'}</div><p class="mu small">${min==null?'Jamais de signal.':'Dernier signal il y a '+pl(min,'minute','minutes')+'.'}</p><div class="tools">${p.outils.map(t=>`<span class="tool${t.ok?' ok':''}"><i></i>${esc(t.nom)}${t.detail?' <span class="mu">'+esc(t.detail)+'</span>':''}</span>`).join('')||'<span class="mu">Aucun outil signalé.</span>'}</div>`;
 }
+/* ---------- mes validations ---------- */
+function vValidations(){
+  const G=validations();
+  const bloc=(titre,aide,items,fn)=>items.length?`<div class="panel sec"><div class="ph"><h2>${titre} <span class="mu">${items.length}</span></h2></div>${aide?`<p class="hint" style="margin-top:-.4rem">${aide}</p>`:''}<div class="rows">${items.map(fn).join('')}</div></div>`:'';
+  let h=`<div class="hello"><p class="eyebrow">Ce qui a besoin de vous</p><h1>Mes validations</h1></div><p class="hint" style="margin:-.6rem 0 1rem">Le circuit est imposé : production, rapport du producteur, audit par un autre agent, contrôle qualité PASS, puis votre validation.</p>`;
+  h+=bloc('Tâches prêtes à valider','Elles ont passé l’audit indépendant. Validez-les ou renvoyez-les en production.',G.valider,t=>{const a=auditCourant(t),p=prodCourante(t);return `<div class="rowi"><div class="tl" data-open="t:${esc(t.id)}" tabindex="0" style="cursor:pointer"><b>${esc(t.titre)}</b><small>${esc((DB.jeux.get(t.jeu)||{}).nom||'')}${p?' · produite par '+esc(agentNom(p.agent)):''}${a?' · auditée par '+esc(agentNom(a.agent)):''}${p&&p.pr?' · PR liée':''}</small></div><div class="btns" style="flex-wrap:nowrap"><button class="btn sm" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer</button></div></div>`});
+  h+=bloc('Audits à confier','Le producteur a rendu un rapport PASS : un autre agent doit vérifier.',G.audit,t=>`<div class="rowi"><div class="tl" data-open="t:${esc(t.id)}" tabindex="0" style="cursor:pointer"><b>${esc(t.titre)}</b><small>${t.attente==='audit'?'Aucun auditeur disponible : rendez un agent disponible ou élargissez un périmètre':'Pas encore d’auditeur'}</small></div><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Confier l’audit</button></div>`);
+  h+=bloc('Rapports en échec et blocages','',G.rapports,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc(agentNom(m.agent))} · ${esc(nomDe(MS,m.statut))}</small></div>${chipQ(m.resultat||'BLOCKED')}</div>`);
+  h+=bloc('Questions des agents','',G.questions,m=>{const q=m.messages[m.messages.length-1];return `<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc(q.texte.slice(0,160))}</small></div><span class="btn sm ghost">Répondre</span></div>`});
+  h+=bloc('Preuves à vérifier','La pull request touche des fichiers hors du périmètre de l’agent, ou ne correspond pas à son compte GitHub.',G.preuves,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0"><div class="tl"><b>${esc(m.titre)}</b><small>${esc(m.preuves.verif.problemes.join(' · '))}</small></div>${ICO2.alerte}</div>`);
+  h+=bloc('Sans agent compétent','Aucun agent disponible et autorisé n’a la compétence demandée : ajoutez-la à un agent, rendez-en un disponible, ou changez la compétence de la tâche.',G.attente,t=>`<div class="rowi" data-open="t:${esc(t.id)}" tabindex="0"><div class="tl"><b>${esc(t.titre)}</b><small>${esc(t.attente)}</small></div></div>`);
+  if(!G.total)h+=`<div class="vide">${VIDE_SVG}<div><h2>Rien à décider pour l’instant</h2><p>Les tâches qui passent l’audit, les rapports en échec, les questions des agents et les pull requests à vérifier apparaîtront ici.</p></div></div>`;
+  return h;
+}
+/* ---------- jeux ---------- */
 function carteJeu(j){
   const ts=tachesDe(j.id),n=ts.length,f=ts.filter(t=>t.etape==='termine').length,p=PRI.find(x=>x.id===j.priorite);
   const tags=(j.priorite!=='normale'?`<span class="chip" style="--c:${col(p.c)}">${p.nom}</span>`:'')+(j.plateforme?`<span class="chip pl">${esc(j.plateforme)}</span>`:'')+(j.genre?`<span class="chip pl">${esc(j.genre)}</span>`:'');
-  return `<article class="card" data-id="${esc(j.id)}" tabindex="0" style="--c:${col(j.couleur)}"><div class="ct"><span class="dot" style="margin-top:.35rem"></span><span>${esc(j.nom)}</span></div>${tags?`<div class="tags">${tags}</div>`:''}${n?`<div class="bar"><i style="width:${Math.round(f/n*100)}%"></i></div>`:''}<div class="cf">${j.echeance?`<span class="${j.echeance<today()&&j.etape!=='publie'?'late':''}">${ICO.cal}${fD(j.echeance)}</span>`:''}<span>${ICO.sub}${f}/${n}</span><span class="sp" style="flex:1"></span>${j.demandeur?av(j.demandeur):''}</div></article>`;
+  return `<article class="card" data-id="${esc(j.id)}" tabindex="0" style="--c:${col(j.couleur)}"><div class="ct"><span class="dot" style="margin-top:.35rem"></span><span>${esc(j.nom)}</span></div>${tags?`<div class="tags">${tags}</div>`:''}${n?`<div class="bar"><i style="width:${Math.round(f/n*100)}%"></i></div>`:''}<div class="cf">${j.echeance?`<span class="${j.echeance<today()&&j.etape!=='publie'?'late':''}">${ICO.cal}${fD(j.echeance)}</span>`:''}<span>${ICO.sub}${f}/${n}</span><span style="flex:1"></span>${j.demandeur?av(j.demandeur):''}</div></article>`;
 }
 function plateau(kind,etapes,items,carte,extra){
   return `<div class="board" data-kind="${kind}"${extra||''}>${etapes.map(e=>{const cs=items.filter(x=>x.etape===e.id).sort(byOrd);return `<div class="col" data-col="${e.id}" style="--c:${col(e.c)}"><h2 class="colh"><span class="dot"></span>${esc(e.nom)}<span class="n">${cs.length}</span></h2><div class="cards">${cs.map(carte).join('')}</div><form class="qadd" data-col="${e.id}"><input placeholder="+ Ajouter" aria-label="Ajouter dans ${esc(e.nom)}" autocomplete="off" maxlength="200"></form></div>`}).join('')}</div>`;
 }
 function vJeux(){
-  return `<div class="ph"><h1>Jeux</h1><button class="btn" type="button" data-act="jeu-new">+ Nouvelle demande de jeu</button></div><p class="hint" style="margin:-.4rem 0 1rem">Faites glisser un jeu d’une étape à l’autre. À chaque étape, les tâches prévues dans Réglages sont ajoutées automatiquement. Touchez un jeu pour ouvrir sa page.</p>`+plateau('jeux',EJ,[...DB.jeux.values()],carteJeu);
+  return `<div class="ph"><h1>Jeux</h1><button class="btn" type="button" data-act="jeu-new">+ Nouvelle demande de jeu</button></div><p class="hint" style="margin:-.4rem 0 1rem">Faites glisser un jeu d’une étape à l’autre : les tâches prévues pour chaque étape sont ajoutées automatiquement. Touchez un jeu pour ouvrir sa page.</p>`+plateau('jeux',EJ,vivants('jeux'),carteJeu);
 }
 function carteTache(t,avecJeu){
-  const p=PRI.find(x=>x.id===t.priorite),j=DB.jeux.get(t.jeu),n=t.sousTaches.length,ok=t.sousTaches.filter(s=>s.ok).length,m=DB.missions.get(t.mission),resp=agentNom(t.responsable);
-  const tags=(avecJeu&&j?`<span class="chip" style="--c:${col(j.couleur)}">${esc(j.nom)}</span>`:'')+(t.section?`<span class="chip pl">${esc(t.section)}</span>`:'')+(t.priorite!=='normale'?`<span class="chip" style="--c:${col(p.c)}">${p.nom}</span>`:'')+chipQ(t.qualite.resultat);
-  return `<article class="card${t.etape==='termine'?' done':''}" data-id="${esc(t.id)}" tabindex="0"><div class="ct">${t.etape==='termine'?ICO.ok:''}<span>${esc(t.titre)}</span></div>${tags?`<div class="tags">${tags}</div>`:''}${n?`<div class="bar"><i style="width:${Math.round(ok/n*100)}%"></i></div>`:''}<div class="cf">${t.echeance?`<span class="${t.echeance<today()&&t.etape!=='termine'?'late':''}">${ICO.cal}${fD(t.echeance)}</span>`:''}${n?`<span>${ICO.sub}${ok}/${n}</span>`:''}${m?`<span title="Mission">${ICO.fus}${esc(nomDe(MS,m.statut))}</span>`:''}<span style="flex:1"></span>${resp?av(resp):''}</div></article>`;
+  const p=PRI.find(x=>x.id===t.priorite),j=DB.jeux.get(t.jeu),n=t.sousTaches.length,ok=t.sousTaches.filter(s=>s.ok).length,m=vivant('missions',t.mission),resp=agentNom(t.responsable),dep=depsNonFinies(t);
+  const tags=(avecJeu&&j?`<span class="chip" style="--c:${col(j.couleur)}">${esc(j.nom)}</span>`:'')+(t.section?`<span class="chip pl">${esc(t.section)}</span>`:'')+(t.priorite!=='normale'?`<span class="chip" style="--c:${col(p.c)}">${p.nom}</span>`:'')+chipQ(t.qualite.resultat)+(dep.length&&t.etape!=='termine'?`<span class="chip pl" title="Attend : ${esc(dep.map(x=>x.titre).join(', '))}">${ICO2.dep} attend ${dep.length}</span>`:'')+(t.attente&&t.attente!=='audit'&&!dep.length?`<span class="chip q-BLOCKED" title="${esc(t.attente)}">${ICO2.alerte} en attente</span>`:'');
+  return `<article class="card${t.etape==='termine'?' done':''}" data-id="${esc(t.id)}" tabindex="0"><div class="ct">${t.etape==='termine'?ICO.ok:''}<span>${esc(t.titre)}</span></div>${tags?`<div class="tags">${tags}</div>`:''}${n?`<div class="bar"><i style="width:${Math.round(ok/n*100)}%"></i></div>`:''}<div class="cf">${t.echeance?`<span class="${t.echeance<today()&&t.etape!=='termine'?'late':''}">${ICO.cal}${fD(t.echeance)}</span>`:''}${n?`<span>${ICO.sub}${ok}/${n}</span>`:''}${m?`<span title="Mission">${m.verrou?ICO2.verrou:ICO.fus}${esc(nomDe(MS,m.statut))}</span>`:''}<span style="flex:1"></span>${resp?av(resp):''}</div></article>`;
+}
+/* ---------- tâches : colonnes, liste, calendrier, Gantt ---------- */
+const MODES=[['colonnes','Colonnes'],['liste','Liste'],['calendrier','Calendrier'],['gantt','Gantt']];
+const modeT=()=>MODES.some(x=>x[0]===PREF.mode)?PREF.mode:'colonnes';
+const segModes=()=>`<div class="seg" role="group" aria-label="Affichage" style="flex:0 1 auto">${MODES.map(([k,n])=>`<label><input type="radio" name="mode-t" value="${k}"${modeT()===k?' checked':''}><span>${n}</span></label>`).join('')}</div>`;
+function vueTaches(ts,jid){
+  const m=modeT(),ext=jid?` data-jeu="${esc(jid)}"`:'';
+  if(m==='liste')return listeTaches(ts,!jid);
+  if(m==='calendrier')return calendrier(ts,jid);
+  if(m==='gantt')return gantt(ts,jid);
+  return plateau('taches',ET,ts,t=>carteTache(t,!jid),ext);
+}
+const cleTri={titre:t=>t.titre.toLowerCase(),jeu:t=>((DB.jeux.get(t.jeu)||{}).nom||'').toLowerCase(),section:t=>t.section.toLowerCase(),etape:t=>ET.findIndex(e=>e.id===t.etape),priorite:t=>-PRI.findIndex(p=>p.id===t.priorite),agent:t=>agentNom(t.responsable).toLowerCase(),echeance:t=>t.echeance||'9999',qualite:t=>t.qualite.resultat};
+function listeTaches(ts,avecJeu){
+  const k=cleTri[TRI.k]?TRI.k:'etape',f=cleTri[k];
+  const L=[...ts].sort((a,b)=>{const x=f(a),y=f(b);return(x<y?-1:x>y?1:0)*TRI.d||byOrd(a,b)});
+  for(const id of [...SEL])if(!ts.some(t=>t.id===id))SEL.delete(id);
+  const th=(key,n)=>`<th><button class="tri" type="button" data-tri="${key}">${n}${TRI.k===key?(TRI.d>0?' ↑':' ↓'):''}</button></th>`;
+  const sel=SEL.size;
+  let h=sel?`<div class="bulk" role="region" aria-label="Actions groupées"><b>${pl(sel,'tâche sélectionnée','tâches sélectionnées')}</b><select id="b-etape" aria-label="Changer l’étape"><option value="">Étape…</option>${ET.map(e=>`<option value="${e.id}">${e.nom}</option>`).join('')}</select><select id="b-pri" aria-label="Changer la priorité"><option value="">Priorité…</option>${PRI.map(p=>`<option value="${p.id}">${p.nom}</option>`).join('')}</select><input type="date" id="b-ech" aria-label="Changer l’échéance" title="Échéance"><button class="btn sm ghost" type="button" data-act="b-auto">Attribuer</button><button class="btn sm ghost danger" type="button" data-act="b-del">Supprimer</button><button class="btn sm line" type="button" data-act="b-aucun">Tout désélectionner</button></div>`:'';
+  h+=`<div class="panel" style="padding:.4rem"><div class="scroll"><table class="tl-t"><thead><tr><th><input type="checkbox" data-selall aria-label="Tout sélectionner"${sel&&sel===ts.length?' checked':''}></th>${th('titre','Tâche')}${avecJeu?th('jeu','Jeu'):''}${th('section','Section')}${th('etape','Étape')}${th('priorite','Priorité')}${th('agent','Agent')}${th('echeance','Échéance')}${th('qualite','QA')}</tr></thead><tbody>${L.map(t=>{const dep=depsNonFinies(t);return `<tr data-id="${esc(t.id)}" class="${t.etape==='termine'?'done':''}${SEL.has(t.id)?' sel':''}"><td><input type="checkbox" data-sel="${esc(t.id)}" aria-label="Sélectionner « ${esc(t.titre)} »"${SEL.has(t.id)?' checked':''}></td><td class="nm">${esc(t.titre)}${dep.length&&t.etape!=='termine'?` <span class="mu" title="Attend : ${esc(dep.map(x=>x.titre).join(', '))}">${ICO2.dep}</span>`:''}${t.attente&&t.attente!=='audit'&&!dep.length?` <span class="late" title="${esc(t.attente)}">${ICO2.alerte}</span>`:''}</td>${avecJeu?`<td>${esc((DB.jeux.get(t.jeu)||{}).nom||'')}</td>`:''}<td>${esc(t.section)}</td><td>${chipDe(ET,t.etape)}</td><td>${t.priorite==='normale'?'<span class="mu">Normale</span>':chipDe(PRI,t.priorite)}</td><td>${t.responsable?esc(agentNom(t.responsable)):''}</td><td class="${t.echeance&&t.echeance<today()&&t.etape!=='termine'?'late':''}">${fD(t.echeance)}</td><td>${chipQ(t.qualite.resultat)}</td></tr>`}).join('')||`<tr><td colspan="9" class="mu">Aucune tâche.</td></tr>`}</tbody></table></div></div>`;
+  return h;
+}
+function calendrier(ts,jid){
+  const y=CALM.getFullYear(),m=CALM.getMonth(),off=(new Date(y,m,1).getDay()+6)%7,jours=[];
+  for(let i=0;i<42;i++)jours.push(new Date(y,m,1-off+i));
+  let n=42;while(n>28&&jours[n-7].getMonth()!==m)n-=7;
+  const par={};const add=(k,x)=>(par[k]=par[k]||[]).push(x);
+  ts.forEach(t=>{if(t.echeance)add(t.echeance,{k:'t',t})});
+  (jid?[vivant('jeux',jid)].filter(Boolean):vivants('jeux')).forEach(j=>{j.jalons.forEach(x=>{if(x.date)add(x.date,{k:'j',j,x})});if(j.echeance)add(j.echeance,{k:'g',j})});
+  const a=today(),sans=ts.filter(t=>!t.echeance&&t.etape!=='termine').length;
+  return `<div class="calh"><h2 id="cT">${esc(CALM.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</h2><button class="btn sm ghost icon" type="button" data-act="cal-prec" aria-label="Mois précédent">‹</button><button class="btn sm ghost" type="button" data-act="cal-auj">Aujourd’hui</button><button class="btn sm ghost icon" type="button" data-act="cal-suiv" aria-label="Mois suivant">›</button></div>
+  <div class="cal">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(d=>`<div class="wd">${d}</div>`).join('')}${jours.slice(0,n).map(d=>{const k=dstr(d);return `<div class="day${d.getMonth()!==m?' hors':''}${k===a?' auj':''}" data-jour="${k}"><span class="dn">${d.getDate()}</span>${(par[k]||[]).map(x=>x.k==='t'?`<button type="button" class="ev${x.t.etape==='termine'?' done':''}${x.t.echeance<a&&x.t.etape!=='termine'?' late':''}" data-open="t:${esc(x.t.id)}" style="--c:${col((byId(ET,x.t.etape)||ET[0]).c)}" title="${esc(x.t.titre)}">${esc(x.t.titre)}</button>`:x.k==='j'?`<span class="ev jal" style="--c:${col(x.j.couleur)}" title="Jalon : ${esc(x.x.nom)}">◆ ${esc(x.x.nom)}</span>`:`<span class="ev jal" style="--c:${col(x.j.couleur)}" title="Date souhaitée du jeu">★ ${esc(x.j.nom)}</span>`).join('')}</div>`}).join('')}</div>
+  <p class="hint">${sans?pl(sans,'tâche en cours n’a','tâches en cours n’ont')+' pas d’échéance. ':''}Touchez un jour pour créer une tâche à cette date. ◆ = jalon, ★ = date souhaitée d’un jeu.</p>`;
+}
+function gantt(ts,jid){
+  const D=ts.filter(t=>t.debut||t.echeance),sans=ts.length-D.length;
+  if(!D.length)return `<div class="panel"><p class="empty">Aucune tâche datée. Ouvrez une tâche et donnez-lui une date de début et une échéance pour la voir sur le Gantt.</p></div>`;
+  const deb=t=>t.debut||t.echeance,fin=t=>t.echeance&&t.echeance>=deb(t)?t.echeance:deb(t);
+  let s=D.map(deb).sort()[0],e=D.map(fin).sort().pop();const a=today();if(a<s)s=a;if(a>e)e=a;
+  const sd=pD(s);sd.setDate(sd.getDate()-2);s=dstr(sd);const ed=pD(e);ed.setDate(ed.getDate()+3);e=dstr(ed);
+  let jours=ecart(s,e)+1;if(jours<21){const x=pD(s);x.setDate(x.getDate()+20);e=dstr(x);jours=21}
+  const pct=k=>ecart(s,k)/jours*100,W=Math.max(jours*26,560);
+  const marques=[];for(let i=0;i<jours;i++){const d=pD(s);d.setDate(d.getDate()+i);if(d.getDay()===1||i===0)marques.push(`<span style="left:${i/jours*100}%">${d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span>`)}
+  const groupes=new Map();D.sort((x,y)=>deb(x)<deb(y)?-1:deb(x)>deb(y)?1:0).forEach(t=>{const g=jid?(t.section||'Sans section'):((DB.jeux.get(t.jeu)||{}).nom||'?');if(!groupes.has(g))groupes.set(g,[]);groupes.get(g).push(t)});
+  const ligne=t=>{const dep=t.dependDe.map(id=>vivant('taches',id)).filter(Boolean),conf=dep.filter(d=>d.etape!=='termine'&&(d.echeance||d.debut)&&(d.echeance||d.debut)>=deb(t));const e0=byId(ET,t.etape)||ET[0];
+    return `<div class="gr"><div class="gl" title="${esc(t.titre)}">${esc(t.titre)}${dep.length?` <span class="mu" title="Après : ${esc(dep.map(x=>x.titre).join(', '))}">${ICO2.dep}</span>`:''}</div><div class="gt"><button type="button" class="gb${t.etape==='termine'?' done':''}${conf.length?' conflit':''}" data-open="t:${esc(t.id)}" style="left:${pct(deb(t))}%;width:${Math.max(.6,(ecart(deb(t),fin(t))+1)/jours*100)}%;--c:${col(e0.c)}" title="${esc(t.titre)} · ${fD(deb(t))} → ${fD(fin(t))} · ${esc(e0.nom)}${conf.length?' · attention : commence avant la fin de '+esc(conf.map(x=>x.titre).join(', ')):''}"></button></div></div>`};
+  const jal=jid?(vivant('jeux',jid)||{jalons:[]}).jalons.filter(x=>x.date&&x.date>=s&&x.date<=e):[];
+  return `<div class="gantt"><div class="gin" style="min-width:calc(12rem + ${W}px)"><div class="gr ghd"><div class="gl"></div><div class="gt">${marques.join('')}</div></div><i class="today" style="left:calc(12rem + (100% - 12rem) * ${(pct(a)/100).toFixed(4)})"></i>${jal.length?`<div class="gr"><div class="gl mu">Jalons</div><div class="gt">${jal.map(x=>`<span class="gj" style="left:${pct(x.date)}%" title="${esc(x.nom)} · ${fD(x.date)}">◆</span>`).join('')}</div></div>`:''}${[...groupes].map(([g,l])=>`<div class="gg">${esc(g)}</div>${l.map(ligne).join('')}`).join('')}</div></div><p class="hint">${sans?pl(sans,'tâche sans date n’est','tâches sans dates ne sont')+' pas affichée'+(sans>1?'s':'')+'. ':''}Une barre entourée de rouge commence avant la fin d’une tâche dont elle dépend. Touchez une barre pour ouvrir la tâche.</p>`;
 }
 function vJeu(){
-  const j=DB.jeux.get(VID);if(!j)return vJeux();
+  const j=vivant('jeux',VID);if(!j)return vJeux();
   const ts=tachesDe(j.id),f=ts.filter(t=>t.etape==='termine').length;
-  let h=`<a class="back" href="#jeux">← Jeux</a><div class="ph" style="--c:${col(j.couleur)}"><h1><span class="dot" style="width:1rem;height:1rem"></span>${esc(j.nom)}</h1><div class="btns"><select id="j-etape" aria-label="Étape du jeu" style="width:auto">${optsDe(EJ,j.etape)}</select><button class="btn sm ghost" type="button" data-act="jeu-edit">Modifier</button></div></div>`;
+  let h=`<a class="back" href="#jeux">← Jeux</a><div class="ph" style="--c:${col(j.couleur)}"><h1><span class="dot" style="width:1rem;height:1rem"></span>${esc(j.nom)}</h1><div class="btns"><select id="j-etape" aria-label="Étape du jeu" style="width:auto">${optsDe(EJ,j.etape)}</select><button class="btn sm ghost" type="button" data-act="jeu-modele">Modèle</button><button class="btn sm ghost" type="button" data-act="jeu-edit">Modifier</button></div></div>`;
   h+=`<p class="mu" style="margin:0">${[j.plateforme,j.genre,j.depot?'GitHub : '+j.depot:'',j.demandeur?'Demandé par '+j.demandeur:'',ts.length?f+'/'+ts.length+' tâches terminées':''].filter(Boolean).map(esc).join(' · ')}</p>`;
   if(j.description.trim())h+=`<p style="max-width:70ch">${esc(j.description)}</p>`;
   const O=[['taches','Tâches'],['gdd','Cahier des charges'],['route','Feuille de route'],['github','GitHub'],['hist','Historique']];
   h+=`<div class="tabs2" role="tablist">${O.map(([k,n])=>`<button type="button" role="tab" data-onglet="${k}" aria-selected="${ONGLET===k}">${n}</button>`).join('')}</div>`;
   if(ONGLET==='taches'){
-    h+=`<div class="filters"><button class="btn sm ghost" type="button" data-act="tache-new">+ Tâche</button><button class="btn sm ghost" type="button" data-act="auto-jeu">Attribuer le backlog automatiquement</button>${j.sections.length?`<select id="f-section" aria-label="Section"><option value="">Toutes les sections</option>${j.sections.map(s=>`<option${FT.section===s?' selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`;
-    h+=plateau('taches',ET,ts.filter(t=>!FT.section||t.section===FT.section),t=>carteTache(t,false),` data-jeu="${esc(j.id)}"`);
+    h+=`<div class="filters">${segModes()}<button class="btn sm ghost" type="button" data-act="tache-new">+ Tâche</button><button class="btn sm ghost" type="button" data-act="auto-jeu">Attribuer le backlog</button>${j.sections.length?`<select id="f-section" aria-label="Section"><option value="">Toutes les sections</option>${j.sections.map(s=>`<option${FT.section===s?' selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`;
+    h+=vueTaches(ts.filter(t=>!FT.section||t.section===FT.section),j.id);
   }else if(ONGLET==='gdd'){
     h+=`<div class="grid2"><div class="panel"><div class="ph"><h2>Cahier des charges (GDD)</h2><div class="seg" role="group" aria-label="Mode"><label><input type="radio" name="gddv" value="ecrire"${GDDV==='ecrire'?' checked':''}><span>Écrire</span></label><label><input type="radio" name="gddv" value="voir"${GDDV==='voir'?' checked':''}><span>Aperçu</span></label></div></div>${GDDV==='ecrire'?`<textarea id="j-gdd" class="gdd" aria-label="Cahier des charges" placeholder="# Concept&#10;Le jeu en une phrase…&#10;&#10;## Gameplay&#10;- …">${esc(j.gdd)}</textarea><p class="hint">Titres avec #, listes avec -, gras avec **mot**. Enregistré automatiquement. Les agents reçoivent un extrait dans leurs consignes.</p>`:`<div class="md">${md(j.gdd)}</div>`}</div>
     <div class="panel"><div class="ph"><h2>Décisions validées</h2></div><form id="dec-form" class="btns" style="flex-wrap:nowrap;margin-bottom:.6rem"><input id="dec-in" placeholder="Ex. : vue à la troisième personne" aria-label="Nouvelle décision" maxlength="300"><button class="btn sm" type="submit">Ajouter</button></form>${j.decisions.length?`<div class="rows">${[...j.decisions].reverse().map(d=>`<div class="rowi"><div class="tl"><b style="white-space:normal">${esc(d.texte)}</b><small>${fD(d.date)}${d.par?' · '+esc(d.par):''}</small></div><button class="ib" type="button" data-act="dec-del" data-id="${esc(d.id)}" aria-label="Retirer la décision">${ICO.x}</button></div>`).join('')}</div>`:'<p class="empty">Aucune décision notée.</p>'}<p class="hint">Les agents doivent respecter ces décisions : elles sont incluses dans chaque mission.</p></div></div>`;
@@ -505,99 +833,139 @@ function vJeu(){
   return h;
 }
 function vTaches(){
-  const ts=[...DB.taches.values()].filter(t=>(!FT.jeu||t.jeu===FT.jeu)&&(!FT.agent||t.responsable===FT.agent)&&(!FT.pri||t.priorite===FT.pri)&&(!FT.q||(t.titre+' '+t.description+' '+t.section).toLowerCase().includes(FT.q.toLowerCase())));
-  return `<div class="ph"><h1>Tâches</h1><div class="btns"><button class="btn sm ghost" type="button" data-act="auto-tout">Attribuer le backlog automatiquement</button><button class="btn sm" type="button" data-act="tache-new">+ Tâche</button></div></div>
-  <div class="filters"><input type="search" id="ft-q" placeholder="Rechercher" aria-label="Rechercher une tâche" value="${esc(FT.q)}"><select id="ft-jeu" aria-label="Jeu">${optsDe(jeuxTries(),FT.jeu,'Tous les jeux')}</select><select id="ft-agent" aria-label="Agent">${optsDe(agentsTries(),FT.agent,'Tous les agents')}</select><select id="ft-pri" aria-label="Priorité">${optsDe(PRI,FT.pri,'Toutes priorités')}</select></div>`+(DB.jeux.size?plateau('taches',ET,ts,t=>carteTache(t,!FT.jeu),FT.jeu?` data-jeu="${esc(FT.jeu)}"`:''):'<div class="panel"><p class="empty">Créez d’abord un jeu : les tâches appartiennent toujours à un jeu.</p><button class="btn" type="button" data-act="jeu-new">Déposer une demande de jeu</button></div>');
+  const q=FT.q.toLowerCase(),ts=vivants('taches').filter(t=>vivant('jeux',t.jeu)&&(!FT.jeu||t.jeu===FT.jeu)&&(!FT.agent||t.responsable===FT.agent)&&(!FT.pri||t.priorite===FT.pri)&&(!q||(t.titre+' '+t.description+' '+t.section).toLowerCase().includes(q)));
+  return `<div class="ph"><h1>Tâches</h1><div class="btns"><button class="btn sm ghost" type="button" data-act="auto-tout">Attribuer le backlog</button><button class="btn sm" type="button" data-act="tache-new">+ Tâche</button></div></div>
+  <div class="filters">${segModes()}<input type="search" id="ft-q" placeholder="Filtrer" aria-label="Filtrer les tâches" value="${esc(FT.q)}"><select id="ft-jeu" aria-label="Jeu">${optsDe(jeuxTries(),FT.jeu,'Tous les jeux')}</select><select id="ft-agent" aria-label="Agent">${optsDe(agentsTries(),FT.agent,'Tous les agents')}</select><select id="ft-pri" aria-label="Priorité">${optsDe(PRI,FT.pri,'Toutes priorités')}</select></div>`+(vivants('jeux').length?vueTaches(ts,FT.jeu):'<div class="panel"><p class="empty">Créez d’abord un jeu : les tâches appartiennent toujours à un jeu.</p><button class="btn" type="button" data-act="jeu-new">Déposer une demande de jeu</button></div>');
 }
 function vMissions(){
-  const G={actives:['a_faire','en_cours','rapport','bloquee'],a_faire:['a_faire'],en_cours:['en_cours'],rapport:['rapport'],bloquee:['bloquee'],finies:['validee','refusee']};
-  const ms=[...DB.missions.values()].filter(m=>G[FM].includes(m.statut)).sort((a,b)=>b.maj-a.maj);
-  const tabs=[['actives','Actives'],['a_faire','À envoyer'],['en_cours','En cours'],['rapport','Rapports'],['bloquee','Bloquées'],['finies','Terminées']];
-  return `<div class="ph"><h1>Missions</h1></div><p class="hint" style="margin:-.4rem 0 .6rem">Une mission confie une tâche à un agent. Tant que l’orchestrateur n’existe pas : copiez les consignes, collez-les dans Claude, Codex ou ChatGPT, puis collez son rapport ici.</p><div class="tabs2" role="tablist">${tabs.map(([k,n])=>{const c=[...DB.missions.values()].filter(m=>G[k].includes(m.statut)).length;return `<button type="button" role="tab" data-fm="${k}" aria-selected="${FM===k}">${n} <span class="mu">${c}</span></button>`}).join('')}</div>
-  <div class="panel">${ms.length?`<div class="rows">${ms.map(m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc((DB.jeux.get(m.jeu)||{}).nom||'')} · ${esc(agentNom(m.agent))} · ${fAt(m.maj)}</small></div>${chipQ(m.resultat)}${chipDe(MS,m.statut)}</div>`).join('')}</div>`:'<p class="empty">Aucune mission ici. Ouvrez une tâche et touchez « Confier à un agent ».</p>'}</div>`;
+  const G={actives:ACTIVES,a_faire:['a_faire','prete'],en_cours:['en_cours','pause'],rapport:['rapport'],bloquee:['bloquee'],finies:['validee','refusee']};
+  const ms=vivants('missions').filter(m=>G[FM].includes(m.statut)).sort((a,b)=>b.maj-a.maj);
+  const tabs=[['actives','Actives'],['a_faire','À lancer'],['en_cours','En cours'],['rapport','Rapports'],['bloquee','Bloquées'],['finies','Terminées']];
+  return `<div class="ph"><h1>Missions</h1></div><p class="hint" style="margin:-.4rem 0 .6rem">Une mission est l’exécution d’une tâche par un agent : production, puis audit par un autre agent. Sans orchestrateur : copiez les consignes, collez-les dans Claude, Codex ou ChatGPT, puis collez son rapport ici.</p><div class="tabs2" role="tablist">${tabs.map(([k,n])=>{const c=vivants('missions').filter(m=>G[k].includes(m.statut)).length;return `<button type="button" role="tab" data-fm="${k}" aria-selected="${FM===k}">${n} <span class="mu">${c}</span></button>`}).join('')}</div>
+  <div class="panel">${ms.length?`<div class="rows">${ms.map(m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${m.verrou?ICO2.verrou+' ':''}${esc(m.titre)}</b><small>${esc(nomDe(MTYPES,m.type))} · ${esc((DB.jeux.get(m.jeu)||{}).nom||'')} · ${esc(agentNom(m.agent))}${m.tentative>1?' · tentative '+m.tentative:''} · ${fAt(m.maj)}</small></div>${m.priorite!=='normale'?chipDe(PRI,m.priorite):''}${chipQ(m.resultat)}${chipDe(MS,m.statut)}</div>`).join('')}</div>`:'<p class="empty">Aucune mission ici. Ouvrez une tâche et touchez « Confier à un agent ».</p>'}</div>`;
 }
 function vAgents(){
-  const ag=agentsTries(),gd=DB.studio.gameDirector;
-  return `<div class="ph"><h1>Agents</h1><div class="btns">${ag.length?'':'<button class="btn ghost" type="button" data-act="agents-def">Créer les agents proposés</button>'}<button class="btn" type="button" data-act="agent-new">+ Agent</button></div></div><p class="hint" style="margin:-.4rem 0 1rem">Chaque agent a un périmètre : les jeux, dossiers et actions qu’il a le droit de toucher. L’attribution automatique choisit un agent disponible, autorisé sur le jeu, qui a la compétence demandée et le moins de missions en cours.</p>
-  ${ag.length?`<div class="gcards">${ag.map(a=>{const ms=[...DB.missions.values()].filter(m=>m.agent===a.id),ok=ms.filter(m=>m.resultat==='PASS').length,ko=ms.filter(m=>m.resultat==='FAIL').length;return `<button class="gc acard" type="button" data-open="a:${esc(a.id)}" style="--c:${hc(a.nom)}"><div class="top">${av(a.nom,'lg')}<div><h3>${esc(a.nom)}${a.id===gd?' <span class="chip">Game Director</span>':''}</h3><span class="mu small">${esc(nomDe(TYPES,a.type))}${a.role?' · '+esc(a.role):''}</span></div></div><div class="tags" style="display:flex;flex-wrap:wrap;gap:.3rem">${dispo(a)?'<span class="chip" style="--c:#2E9B6A">Disponible</span>':`<span class="chip pl">${a.quotaJusqua&&a.quotaJusqua>=today()?'Quota épuisé jusqu’au '+fD(a.quotaJusqua):'Indisponible'}</span>`}${a.competences.slice(0,4).map(c=>`<span class="chip pl">${esc(c)}</span>`).join('')}</div><span class="small mu">${pl(charge(a.id),'mission','missions')} en cours · ${ok} PASS · ${ko} FAIL · ${a.perimetre.jeux.includes('*')?'tous les jeux':pl(a.perimetre.jeux.length,'jeu autorisé','jeux autorisés')}</span></button>`}).join('')}</div>`:'<div class="panel"><p class="empty">Aucun agent. « Créer les agents proposés » ajoute Game Director, Claude, Codex et ChatGPT avec des réglages de départ que vous pourrez modifier.</p></div>'}`;
+  const ag=agentsTries(),gd=DB.studio.gameDirector,act=activite();
+  let h=`<div class="ph"><h1>Agents</h1><div class="btns">${ag.length?'':'<button class="btn ghost" type="button" data-act="agents-def">Créer les agents proposés</button>'}<button class="btn" type="button" data-act="agent-new">+ Agent</button></div></div>`;
+  if(ag.length)h+=`<div class="panel"><div class="ph"><h2>Activité en direct</h2></div><div class="scroll"><table class="tl-t"><thead><tr><th>Agent</th><th>Rôle</th><th>Moteur</th><th>Projet</th><th>Mission</th><th>État</th><th>Dernière activité</th></tr></thead><tbody>${act.map(x=>`<tr data-open="${x.m?'m:'+esc(x.m.id):'a:'+esc(x.a.id)}" tabindex="0"><td class="nm">${esc(x.a.nom)}</td><td>${esc(x.a.role)}</td><td>${esc(nomDe(TYPES,x.a.type))}</td><td>${esc((x.j||{}).nom||'')}</td><td>${x.m?esc(x.m.titre)+(x.n>1?' <span class="mu">+'+(x.n-1)+'</span>':''):'<span class="mu">—</span>'}</td><td><span class="chip${x.m?'':' pl'}">${esc(x.etat)}</span>${x.err?' <span class="chip q-FAIL" title="Exécutions en erreur sur 7 jours">'+x.err+' erreur'+(x.err>1?'s':'')+'</span>':''}</td><td class="mu">${x.der?fAt(x.der):'—'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  h+=`<div class="panel sec"><div class="ph"><h2>Moteurs et quotas</h2></div><p class="hint" style="margin-top:-.4rem">Plusieurs agents (rôles) peuvent utiliser le même moteur : son quota est partagé. Quand un quota est épuisé, aucun de ses agents ne reçoit de mission.</p><div class="rows">${MOTEURS.map(mo=>{const q=DB.studio.quotas[mo.id],ep=q.jusqua&&q.jusqua>=today(),n=ag.filter(a=>a.type===mo.id).length;return `<div class="rowi"><div class="tl"><b>${mo.nom}</b><small>${pl(n,'agent','agents')}${q.note?' · '+esc(q.note):''}</small></div>${ep?`<span class="chip q-FAIL">Épuisé jusqu’au ${fD(q.jusqua)}</span>`:'<span class="chip" style="--c:#2E9B6A">Disponible</span>'}<button class="btn sm ghost" type="button" data-act="quota" data-id="${mo.id}">Modifier</button></div>`}).join('')}</div></div>`;
+  h+=`<p class="hint sec">Chaque agent est un rôle logique avec son périmètre : jeux, dossiers et actions autorisés. L’attribution automatique exige la compétence demandée ; l’audit est toujours fait par un autre agent que le producteur.</p>`;
+  h+=ag.length?`<div class="gcards">${ag.map(a=>{const ms=vivants('missions').filter(m=>m.agent===a.id),ok=ms.filter(m=>m.resultat==='PASS').length,ko=ms.filter(m=>m.resultat==='FAIL').length;return `<button class="gc acard" type="button" data-open="a:${esc(a.id)}" style="--c:${hc(a.nom)}"><div class="top">${av(a.nom,'lg')}<div><h3>${esc(a.nom)}${a.id===gd?' <span class="chip">Game Director</span>':''}</h3><span class="mu small">${esc(nomDe(TYPES,a.type))}${a.role?' · '+esc(a.role):''}${a.compteGithub?' · @'+esc(a.compteGithub):''}</span></div></div><div class="tags" style="display:flex;flex-wrap:wrap;gap:.3rem">${dispo(a)?'<span class="chip" style="--c:#2E9B6A">Disponible</span>':`<span class="chip pl">${quotaMoteur(a)?'Quota du moteur épuisé':a.quotaJusqua&&a.quotaJusqua>=today()?'Indisponible jusqu’au '+fD(a.quotaJusqua):'Indisponible'}</span>`}${a.competences.slice(0,4).map(c=>`<span class="chip pl">${esc(c)}</span>`).join('')}</div><span class="small mu">${pl(charge(a.id),'mission','missions')} en cours · ${ok} PASS · ${ko} FAIL · ${a.perimetre.jeux.includes('*')?'tous les jeux':pl(a.perimetre.jeux.length,'jeu autorisé','jeux autorisés')}</span></button>`}).join('')}</div>`:'<div class="panel"><p class="empty">Aucun agent. « Créer les agents proposés » ajoute Game Director, Claude, Codex et ChatGPT avec des réglages de départ que vous pourrez modifier.</p></div>';
+  return h;
 }
+/* ---------- bibliothèque ---------- */
+function vBiblio(){
+  const q=FB.q.toLowerCase(),L=vivants('assets').filter(a=>(!FB.cat||a.categorie===FB.cat)&&(!FB.statut||a.statut===FB.statut)&&(!FB.jeu||a.projets.includes(FB.jeu))&&(!q||(a.nom+' '+a.tags.join(' ')+' '+a.description+' '+a.version).toLowerCase().includes(q))).sort((a,b)=>a.categorie.localeCompare(b.categorie,'fr')||a.nom.localeCompare(b.nom,'fr'));
+  return `<div class="ph"><h1>Bibliothèque</h1><button class="btn" type="button" data-act="asset-new">+ Asset</button></div><p class="hint" style="margin:-.4rem 0 1rem">Les éléments validés et réutilisables par tous les jeux : personnages, animations, véhicules, composants Unity… Chaque fiche garde sa version, sa licence, ses limites techniques et les projets qui l’utilisent.</p>
+  <div class="filters"><input type="search" id="fb-q" placeholder="Rechercher un asset" aria-label="Rechercher un asset" value="${esc(FB.q)}"><select id="fb-cat" aria-label="Catégorie">${optsTxt(CATS,FB.cat,'Toutes catégories')}</select><select id="fb-statut" aria-label="Statut">${optsDe(AST,FB.statut,'Tous statuts')}</select><select id="fb-jeu" aria-label="Projet">${optsDe(jeuxTries(),FB.jeu,'Tous les projets')}</select></div>
+  ${L.length?`<div class="acards">${L.map(a=>`<button class="ac" type="button" data-open="s:${esc(a.id)}"><span class="vign" ${a.media?`data-media="${esc(a.media)}"`:''}><span>${esc(ini(a.categorie))}</span></span><span class="ab"><b>${esc(a.nom)}</b><span class="tags" style="display:flex;flex-wrap:wrap;gap:.3rem"><span class="chip pl">${esc(a.categorie)}</span>${a.version?`<span class="chip pl">v${esc(a.version)}</span>`:''}${chipDe(AST,a.statut)}${chipQ(a.test.resultat)}</span><small class="mu">${[a.triangles?a.triangles.toLocaleString('fr-FR')+' triangles':'',a.lods,a.unity?'Unity '+a.unity:'',a.projets.length?pl(a.projets.length,'projet','projets'):''].filter(Boolean).map(esc).join(' · ')}</small></span></button>`).join('')}</div>`:`<div class="panel"><p class="empty">${vivants('assets').length?'Aucun asset ne correspond.':'La bibliothèque est vide. Ajoutez un asset, ou depuis une tâche terminée, touchez « Ajouter à la bibliothèque ».'}</p></div>`}`;
+}
+async function chargerVignettes(){for(const el of $$('.vign[data-media]')){const p=el.dataset.media;try{const u=await lireMedia(p);if(u&&el.isConnected&&el.dataset.media===p){el.style.backgroundImage='url("'+u+'")';el.classList.add('img')}}catch(e){}}}
+/* ---------- historique ---------- */
 function evenements(){
   const L=[];
-  for(const j of DB.jeux.values())j.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:f.type==='c'?'c':'a',jeu:j.id,open:'j:'+j.id,titre:j.nom}));
-  for(const t of DB.taches.values())t.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:f.type==='c'?'c':'a',jeu:t.jeu,open:'t:'+t.id,titre:t.titre}));
-  for(const a of DB.agents.values())a.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:'a',jeu:'',open:'a:'+a.id,titre:a.nom}));
-  for(const m of DB.missions.values())m.messages.forEach(x=>L.push({date:x.date,qui:x.de==='moi'?(x.qui||monNom()):agentNom(x.de)||x.de,texte:(x.type==='rapport'?'Rapport'+(x.resultat?' '+x.resultat:'')+' : ':x.type==='question'?'Question : ':x.type==='instruction'?'Instruction : ':x.type==='reponse'?'Réponse : ':'')+x.texte.slice(0,300),type:x.type==='a'?'a':'m',jeu:m.jeu,open:'m:'+m.id,titre:m.titre}));
+  for(const j of vivants('jeux'))j.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:f.type==='c'?'c':'a',jeu:j.id,open:'j:'+j.id,titre:j.nom}));
+  for(const t of vivants('taches'))t.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:f.type==='c'?'c':'a',jeu:t.jeu,open:'t:'+t.id,titre:t.titre}));
+  for(const a of vivants('agents'))a.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:'a',jeu:'',open:'a:'+a.id,titre:a.nom}));
+  for(const s of vivants('assets'))s.fil.forEach(f=>L.push({date:f.date,qui:f.qui,texte:f.texte,type:'a',jeu:'',open:'s:'+s.id,titre:s.nom}));
+  for(const m of vivants('missions'))m.messages.forEach(x=>L.push({date:x.date,qui:x.de==='moi'?(x.qui||monNom()):agentNom(x.de)||x.de,texte:(x.type==='rapport'?'Rapport'+(x.resultat?' '+x.resultat:'')+' : ':x.type==='question'?'Question : ':x.type==='instruction'?'Instruction : ':x.type==='reponse'?'Réponse : ':'')+x.texte.slice(0,300)+(x.run?' [exécution '+x.run+']':''),type:x.type==='a'?'a':'m',jeu:m.jeu,open:'m:'+m.id,titre:m.titre}));
   return L.sort((a,b)=>b.date-a.date);
 }
 const listeEvts=L=>L.length?`<ol class="tline">${L.map(e=>`<li data-open="${e.open}" tabindex="0"><time>${fAt(e.date)}</time><div><b>${esc(e.titre)}</b> · ${esc(e.texte)}${e.qui?` <span class="mu">— ${esc(e.qui)}</span>`:''}</div></li>`).join('')}</ol>`:'<p class="empty">Aucun événement.</p>';
 function vHistorique(){
   const q=FH.q.toLowerCase(),L=evenements().filter(e=>(!FH.jeu||e.jeu===FH.jeu)&&(!FH.type||e.type===FH.type)&&(!q||(e.titre+' '+e.texte+' '+e.qui).toLowerCase().includes(q)));
-  return `<div class="ph"><h1>Historique</h1></div><p class="hint" style="margin:-.4rem 0 1rem">Toutes les actions, de vous et des agents, avec leur date. Chaque modification est aussi gardée dans l’historique du dépôt GitHub.</p><div class="filters"><input type="search" id="fh-q" placeholder="Rechercher" aria-label="Rechercher dans l’historique" value="${esc(FH.q)}"><select id="fh-jeu" aria-label="Jeu">${optsDe(jeuxTries(),FH.jeu,'Tous les jeux')}</select><select id="fh-type" aria-label="Type">${optsDe([{id:'a',nom:'Actions'},{id:'c',nom:'Commentaires'},{id:'m',nom:'Messages des missions'}],FH.type,'Tout')}</select></div><div class="panel">${listeEvts(L.slice(0,300))}${L.length>300?'<p class="hint">Les 300 plus récents sont affichés.</p>':''}</div>`;
+  return `<div class="ph"><h1>Historique</h1></div><p class="hint" style="margin:-.4rem 0 1rem">Toutes les actions, de vous et des agents, avec leur date et leur identifiant d’exécution. Chaque modification est aussi gardée dans l’historique du dépôt GitHub.</p><div class="filters"><input type="search" id="fh-q" placeholder="Rechercher" aria-label="Rechercher dans l’historique" value="${esc(FH.q)}"><select id="fh-jeu" aria-label="Jeu">${optsDe(jeuxTries(),FH.jeu,'Tous les jeux')}</select><select id="fh-type" aria-label="Type">${optsDe([{id:'a',nom:'Actions'},{id:'c',nom:'Commentaires'},{id:'m',nom:'Messages des missions'}],FH.type,'Tout')}</select></div><div class="panel">${listeEvts(L.slice(0,300))}${L.length>300?'<p class="hint">Les 300 plus récents sont affichés.</p>':''}</div>`;
 }
+/* ---------- réglages ---------- */
 function vReglages(){
-  const g=CFG&&!CFG.local,ui=window.UI?UI.get():{theme:'auto',size:'n'},gd=DB.studio.gameDirector;
+  const g=CFG&&!CFG.local,ui=window.UI?UI.get():{theme:'auto',size:'n'},gd=DB.studio.gameDirector,corb=COLS.reduce((n,c)=>n+[...DB[c].values()].filter(x=>x.supprime).length,0);
   return `<div class="ph"><h1>Réglages</h1></div><div class="grid2">
-  <div class="panel"><div class="ph"><h2>GitHub</h2></div>${g?`<dl class="kv"><dt>Dépôt des données</dt><dd>${esc(CFG.owner+'/'+CFG.repo)}</dd><dt>État</dt><dd><span data-sync class="syncst"></span></dd></dl><div class="btns" style="margin-top:.9rem"><button class="btn sm" type="button" data-act="sync">Synchroniser maintenant</button><button class="btn sm ghost" type="button" data-act="cle">Changer la clé</button><button class="btn sm ghost" type="button" data-act="appareil">Ajouter un appareil</button></div><p class="hint">La synchro se fait à l’ouverture, après chaque modification et toutes les minutes. Les agents lisent les mêmes fichiers (voir LISEZMOI-AGENTS.md dans le dépôt).</p>`:`<p>Vos données sont seulement sur cet appareil. Reliez GitHub pour les retrouver sur votre téléphone et les rendre lisibles par les agents.</p><button class="btn" type="button" data-act="relier">Relier GitHub</button>`}</div>
-  <div class="panel"><div class="ph"><h2>Studio</h2></div><div class="frow"><label for="r-nom">Votre prénom (signe vos actions et commentaires)</label><input id="r-nom" value="${esc(PREF.nom||'')}" maxlength="40" autocomplete="off"></div><div class="frow" style="margin-top:.8rem"><label for="r-gd">Game Director (coordination, reçoit les audits)</label><select id="r-gd">${optsDe(agentsTries(),gd,'Aucun')}</select></div><label class="chk" style="margin-top:.6rem"><input type="checkbox" id="r-auto"${DB.studio.autoTaches!==false?' checked':''}>Créer automatiquement les tâches quand un jeu change d’étape</label><button class="btn sm ghost" type="button" data-act="cl-edit" style="margin-top:.4rem">Modifier les tâches de chaque étape</button></div>
+  <div class="panel"><div class="ph"><h2>GitHub</h2></div>${g?`<dl class="kv"><dt>Dépôt des données</dt><dd>${esc(CFG.owner+'/'+CFG.repo)}</dd><dt>État</dt><dd><span data-sync class="syncst"></span></dd></dl><div class="btns" style="margin-top:.9rem"><button class="btn sm" type="button" data-act="sync">Synchroniser maintenant</button><button class="btn sm ghost" type="button" data-act="cle">Changer la clé</button><button class="btn sm ghost" type="button" data-act="appareil">Ajouter un appareil</button></div><p class="hint">Quand le même élément est modifié à deux endroits (vous, un agent), chaque changement est gardé champ par champ ; si le même champ a changé des deux côtés, la modification la plus récente gagne.</p>`:`<p>Vos données sont seulement sur cet appareil. Reliez GitHub pour les retrouver sur votre téléphone et les rendre lisibles par les agents.</p><button class="btn" type="button" data-act="relier">Relier GitHub</button>`}</div>
+  <div class="panel"><div class="ph"><h2>Studio</h2></div><div class="frow"><label for="r-nom">Votre prénom (signe vos actions et validations)</label><input id="r-nom" value="${esc(PREF.nom||'')}" maxlength="40" autocomplete="off"></div><div class="frow" style="margin-top:.8rem"><label for="r-gd">Game Director (coordination, audits)</label><select id="r-gd">${optsDe(agentsTries(),gd,'Aucun')}</select></div><label class="chk" style="margin-top:.6rem"><input type="checkbox" id="r-audit"${DB.studio.autoAudit?' checked':''}>Confier l’audit automatiquement après un rapport PASS</label><label class="chk"><input type="checkbox" id="r-auto"${DB.studio.autoTaches!==false?' checked':''}>Créer les tâches prévues quand un jeu change d’étape</label><button class="btn sm ghost" type="button" data-act="cl-edit" style="margin-top:.4rem">Modifier les tâches de chaque étape</button></div>
+  <div class="panel"><div class="ph"><h2>Modèles de projet</h2><button class="btn sm ghost" type="button" data-act="modele-new">+ Modèle</button></div>${DB.studio.modeles.length?`<div class="rows">${DB.studio.modeles.map(m=>`<div class="rowi" data-act="modele-edit" data-id="${esc(m.id)}" tabindex="0"><div class="tl"><b>${esc(m.nom)}</b><small>${pl(m.sections.length,'section','sections')} · ${pl(m.taches.length,'tâche','tâches')}</small></div><span class="btn sm ghost">Modifier</span></div>`).join('')}</div>`:'<p class="empty">Aucun modèle.</p>'}<p class="hint">Un modèle crée d’un coup les sections et les tâches d’un nouveau jeu, avec leurs dépendances. Depuis la page d’un jeu, « Modèle » permet aussi d’enregistrer ce jeu comme modèle.</p></div>
   <div class="panel"><div class="ph"><h2>Ordinateur de production</h2></div>${blocPc()}</div>
+  <div class="panel"><div class="ph"><h2>Corbeille</h2></div><p class="m0">${corb?pl(corb,'élément supprimé','éléments supprimés')+'. Ils sont gardés 30 jours puis effacés.':'La corbeille est vide.'}</p>${corb?'<button class="btn sm ghost" type="button" data-act="corbeille" style="margin-top:.6rem">Ouvrir la corbeille</button>':''}</div>
+  <div class="panel"><div class="ph"><h2>Sauvegarde</h2></div><div class="btns"><button class="btn sm ghost" type="button" data-act="export">Télécharger une sauvegarde</button><label class="btn sm ghost" for="r-import">Restaurer une sauvegarde</label><input type="file" id="r-import" accept="application/json,.json" class="vh"></div><p class="hint">La restauration ajoute les éléments de la sauvegarde qui manquent ou sont plus récents ; rien n’est effacé. L’historique du dépôt GitHub garde aussi toutes les versions.</p></div>
   <div class="panel"><div class="ph"><h2>Apparence</h2></div><div class="seg" role="group" aria-label="Thème">${[['auto','Automatique'],['light','Clair'],['dark','Sombre']].map(([k,n])=>`<label><input type="radio" name="r-theme" value="${k}"${ui.theme===k?' checked':''}><span>${n}</span></label>`).join('')}</div><div class="seg" role="group" aria-label="Taille du texte" style="margin-top:.6rem">${[['n','Texte normal'],['l','Grand'],['xl','Très grand']].map(([k,n])=>`<label><input type="radio" name="r-size" value="${k}"${ui.size===k?' checked':''}><span>${n}</span></label>`).join('')}</div></div>
-  <div class="panel"><div class="ph"><h2>Sécurité</h2></div><div class="btns"><button class="btn sm ghost" type="button" data-act="mdp">Changer le mot de passe</button><button class="btn sm ghost" type="button" data-act="lock">Verrouiller</button></div><p class="hint">Le mot de passe protège la clé GitHub rangée sur cet appareil. Les données du dépôt restent lisibles par vous et par les agents à qui vous donnez une clé.</p><button class="btn sm ghost danger" type="button" data-act="oublier" style="margin-top:.4rem">Oublier cet appareil</button></div>
-  <div class="panel"><div class="ph"><h2>Sauvegarde</h2></div><button class="btn sm ghost" type="button" data-act="export">Télécharger une copie (JSON)</button><p class="hint">Version ${APPV}. Tout le code est sur github.com/${esc(ghOwnerGuess()||'…')}/demandes-jeux.</p></div></div>`;
+  <div class="panel"><div class="ph"><h2>Sécurité</h2></div><div class="btns"><button class="btn sm ghost" type="button" data-act="mdp">Changer le mot de passe</button><button class="btn sm ghost" type="button" data-act="lock">Verrouiller</button></div><p class="hint">Le mot de passe chiffre la clé GitHub et la copie des données gardée sur cet appareil. Vos applis Mes comptes, Mes mots de passe et Demandes de jeux partagent la même adresse (shogunric.github.io) : ce chiffrement empêche l’une de lire les données de l’autre.</p><button class="btn sm ghost danger" type="button" data-act="oublier" style="margin-top:.4rem">Oublier cet appareil</button></div>
+  <div class="panel"><div class="ph"><h2>À propos</h2></div><p class="m0">Demandes de jeux, version ${APPV}. Protocole des agents v${PROTO_V} (fichier LISEZMOI-AGENTS.md du dépôt des données).</p></div></div>`;
 }
-
 /* ================= fiches (tâche, mission) ================= */
 let TIR=null;
-function ouvrirTiroir(type,id){viderPlans();TIR={type,id};$('#drawer').hidden=false;$('#veil').hidden=false;majTiroir(true);$('#drawer .dbody').scrollTop=0;const c=$('#drawer [data-act=tir-close]');if(c)c.focus()}
+const objTir=()=>TIR&&(TIR.type==='t'?vivant('taches',TIR.id):vivant('missions',TIR.id));
+function ouvrirTiroir(type,id){viderPlans();TIR={type,id};$('#drawer').hidden=false;$('#veil').hidden=false;majTiroir(true);const b=$('#drawer .dbody');if(b)b.scrollTop=0;const c=$('#drawer [data-act=tir-close]');if(c)c.focus()}
 function fermerTiroir(){viderPlans();TIR=null;$('#drawer').hidden=true;$('#veil').hidden=true;$('#drawer').innerHTML='';if(enAttente)rendre(true)}
 function majTiroir(force){
-  if(!TIR)return;const d=$('#drawer');
-  const o=TIR.type==='t'?DB.taches.get(TIR.id):DB.missions.get(TIR.id);if(!o){fermerTiroir();return}
+  if(!TIR)return;const d=$('#drawer'),o=objTir();if(!o){fermerTiroir();return}
   const ae=document.activeElement;
   if(!force&&ae&&d.contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select'))return;
   const st=$('.dbody',d)?$('.dbody',d).scrollTop:0;
   d.innerHTML=TIR.type==='t'?ficheTache(o):ficheMission(o);
-  if(!force&&$('.dbody',d))$('.dbody',d).scrollTop=st;
+  if($('.dbody',d))$('.dbody',d).scrollTop=st;
   $$('textarea.ttl',d).forEach(t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'});
 }
-const tete=(extra)=>`<div class="dhead">${extra}<span style="flex:1"></span><button class="btn sm ghost icon" type="button" data-act="tir-close" aria-label="Fermer la fiche">${ICO.x}</button></div>`;
+const tete=extra=>`<div class="dhead">${extra}<span style="flex:1"></span><button class="btn sm ghost icon" type="button" data-act="tir-close" aria-label="Fermer la fiche">${ICO.x}</button></div>`;
+const POUB='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+function circuit(t){
+  const p=prodCourante(t),a=auditCourant(t);
+  const E=[['Production',!!p],['Rapport du producteur',p&&p.resultat==='PASS'],['Audit indépendant',!!a&&ACTIVES.concat(['validee']).includes(a.statut)],['Contrôle qualité PASS',t.qualite.resultat==='PASS'&&t.qualite.source==='audit'],['Votre validation',t.etape==='termine']];
+  let cur=E.findIndex(x=>!x[1]);if(cur<0)cur=E.length;
+  return `<ol class="circuit">${E.map((x,i)=>`<li class="${i<cur?'fait':i===cur?'ici':''}">${esc(x[0])}</li>`).join('')}</ol>`;
+}
 function ficheTache(t){
-  const j=DB.jeux.get(t.jeu),m=DB.missions.get(t.mission),n=t.sousTaches.length,ok=t.sousTaches.filter(s=>s.ok).length;
-  let h=tete(`${chipDe(ET,t.etape)}${chipQ(t.qualite.resultat)}<button class="btn sm ghost danger icon" type="button" data-act="t-del" aria-label="Supprimer la tâche" title="Supprimer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`)+'<div class="dbody">';
+  const j=DB.jeux.get(t.jeu),n=t.sousTaches.length,ok=t.sousTaches.filter(s=>s.ok).length,ms=missionsDe(t.id),p=prodCourante(t),a=auditCourant(t),dep=depsNonFinies(t);
+  const ag=agentsTries();
+  let h=tete(`${chipDe(ET,t.etape)}${chipQ(t.qualite.resultat)}<button class="btn sm ghost danger icon" type="button" data-act="t-del" aria-label="Mettre la tâche à la corbeille" title="Supprimer">${POUB}</button>`)+'<div class="dbody">';
   h+=`<textarea class="ttl" rows="1" data-f="titre" aria-label="Titre de la tâche" maxlength="200">${esc(t.titre)}</textarea>`;
+  if(t.attente&&t.etape!=='termine')h+=`<p class="callout warn small m0">${ICO2.alerte} ${esc(t.attente==='audit'?'Aucun auditeur disponible : rendez un autre agent disponible ou élargissez un périmètre.':t.attente)}</p>`;
+  h+=`<h3>Parcours</h3>${circuit(t)}<div class="box">`;
+  if(t.etape==='termine')h+=`<p class="m0">Tâche terminée et validée.</p><button class="btn sm ghost" type="button" data-act="t-biblio">Ajouter à la bibliothèque</button>`;
+  else if(t.etape==='validation'&&t.qualite.resultat==='PASS')h+=`<p class="m0 small">L’audit de ${esc(agentNom(t.qualite.par))} est PASS. À vous de décider.</p><div class="btns"><button class="btn sm" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider la tâche</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer en production</button></div>`;
+  else if(t.etape==='audit'||(p&&p.resultat==='PASS'&&p.statut==='rapport')){
+    if(a&&ACTIVES.includes(a.statut))h+=`<div class="rowi" data-open="m:${esc(a.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(a.agent)||'?')}<div class="tl"><b>Audit par ${esc(agentNom(a.agent))}</b><small>${esc(nomDe(MS,a.statut))}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
+    else h+=`<p class="m0 small">Le producteur a rendu un rapport PASS. Un autre agent doit auditer.</p>${ag.length?`<div class="frow"><label for="t-agent">Auditeur</label><select id="t-agent">${ag.map(x=>`<option value="${esc(x.id)}"${!autorise(x,t.jeu)||p&&p.agent===x.id?' disabled':''}${x.id===DB.studio.gameDirector?' selected':''}>${esc(x.nom)}${p&&p.agent===x.id?' (producteur)':!autorise(x,t.jeu)?' (hors périmètre)':!dispo(x)?' (indisponible)':''}</option>`).join('')}</select></div>`:''}<div class="btns"><button class="btn sm" type="button" data-act="t-confier-audit">Confier l’audit</button><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Audit automatique</button></div>`;
+  }
+  else if(p&&ACTIVES.includes(p.statut))h+=`<div class="rowi" data-open="m:${esc(p.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(p.agent)||'?')}<div class="tl"><b>Production par ${esc(agentNom(p.agent))}</b><small>${esc(nomDe(MS,p.statut))}${p.tentative>1?' · tentative '+p.tentative:''}${p.resultat?' · '+p.resultat:''}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
+  else if(dep.length)h+=`<p class="m0 small">${ICO2.dep} Cette tâche attend la fin de : ${dep.map(x=>`<button class="lnk" type="button" data-open="t:${esc(x.id)}">${esc(x.titre)}</button>`).join(', ')}.</p>`;
+  else h+=ag.length?`<div class="frow"><label for="t-agent">Confier à</label><select id="t-agent">${ag.map(x=>`<option value="${esc(x.id)}"${!autorise(x,t.jeu)?' disabled':''}>${esc(x.nom)}${!autorise(x,t.jeu)?' (hors périmètre)':t.competence&&!x.competences.includes(t.competence)?' (sans la compétence '+esc(t.competence)+')':!dispo(x)?' (indisponible)':''}</option>`).join('')}</select></div><div class="btns"><button class="btn sm" type="button" data-act="t-confier">Confier à cet agent</button><button class="btn sm ghost" type="button" data-act="t-auto">Attribution automatique</button></div>`:'<p class="mu m0">Aucun agent : créez-les dans la page Agents.</p><a class="btn sm ghost" href="#agents">Agents</a>';
+  h+=`</div>`;
+  if(ms.length)h+=`<h3>Missions <small>${ms.length}</small></h3><div class="rows">${ms.map(m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(nomDe(MTYPES,m.type))} · ${esc(agentNom(m.agent))}</b><small>${fAt(m.cree)}${m.tentative>1?' · tentative '+m.tentative:''}</small></div>${chipQ(m.resultat)}${chipDe(MS,m.statut)}</div>`).join('')}</div>`;
   h+=`<div class="two"><div class="frow"><label for="t-jeu">Jeu</label><select id="t-jeu" data-f="jeu">${optsDe(jeuxTries(),t.jeu)}</select></div><div class="frow"><label for="t-etape">Étape</label><select id="t-etape" data-f="etape">${optsDe(ET,t.etape)}</select></div>
-  <div class="frow"><label for="t-sec">Section</label><input id="t-sec" data-f="section" list="l-sec-t" value="${esc(t.section)}" autocomplete="off"><datalist id="l-sec-t">${(j?j.sections:[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="frow"><label for="t-comp">Compétence</label><select id="t-comp" data-f="competence">${optsTxt(COMPS,t.competence,'Non précisée')}</select></div>
-  <div class="frow"><label for="t-pri">Priorité</label><select id="t-pri" data-f="priorite">${optsDe(PRI,t.priorite)}</select></div><div class="frow"><label for="t-ech">Échéance</label><input id="t-ech" type="date" data-f="echeance" value="${esc(t.echeance)}"></div></div>`;
+  <div class="frow"><label for="t-sec">Section</label><input id="t-sec" data-f="section" list="l-sec-t" value="${esc(t.section)}" autocomplete="off"><datalist id="l-sec-t">${(j?j.sections:[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="frow"><label for="t-comp">Compétence demandée</label><select id="t-comp" data-f="competence">${optsTxt(COMPS,t.competence,'Non précisée')}</select></div>
+  <div class="frow"><label for="t-pri">Priorité</label><select id="t-pri" data-f="priorite">${optsDe(PRI,t.priorite)}</select></div><div class="frow"><label for="t-deb">Début</label><input id="t-deb" type="date" data-f="debut" value="${esc(t.debut)}"></div><div class="frow"><label for="t-ech">Échéance</label><input id="t-ech" type="date" data-f="echeance" value="${esc(t.echeance)}"></div></div>`;
+  const autres=tachesDe(t.jeu).filter(x=>x.id!==t.id&&!t.dependDe.includes(x.id)&&!creeCycle(t,x.id)).sort((a,b)=>a.titre.localeCompare(b.titre,'fr'));
+  h+=`<div class="frow"><span class="small" style="font-weight:500">Dépend de</span><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${t.dependDe.map(id=>{const d=DB.taches.get(id);return d?`<span class="chip${d.etape==='termine'?' q-PASS':' pl'}">${d.etape==='termine'?'✓ ':''}${esc(d.titre)}<button class="ib" type="button" data-act="dep-del" data-id="${esc(id)}" aria-label="Retirer la dépendance" style="min-width:1.6rem;height:1.6rem;padding:0">${ICO.x}</button></span>`:''}).join('')||'<span class="mu small">Aucune</span>'}</div>${autres.length?`<select id="t-dep" aria-label="Ajouter une dépendance"><option value="">+ Ajouter une tâche dont celle-ci dépend…</option>${autres.map(x=>`<option value="${esc(x.id)}">${esc(x.titre)}</option>`).join('')}</select>`:''}</div>`;
   h+=`<div class="frow"><label for="t-desc">Description</label><textarea id="t-desc" data-f="description" rows="4" placeholder="Ce qu’il faut faire, le résultat attendu…">${esc(t.description)}</textarea></div>`;
   h+=`<h3>Sous-tâches <small>${n?ok+'/'+n:''}</small></h3>${n?`<div class="bar"><i style="width:${Math.round(ok/n*100)}%"></i></div>`:''}<ul class="subs">${t.sousTaches.map(s=>`<li class="${s.ok?'ok':''}" data-sid="${esc(s.id)}"><label class="cb"><input type="checkbox"${s.ok?' checked':''} aria-label="Sous-tâche faite"></label><input class="st" value="${esc(s.t)}" aria-label="Sous-tâche" maxlength="200"><button class="ib" type="button" data-act="st-del" aria-label="Supprimer la sous-tâche">${ICO.x}</button></li>`).join('')}</ul><form id="st-form"><input id="st-in" placeholder="+ Ajouter une sous-tâche" aria-label="Ajouter une sous-tâche" autocomplete="off" maxlength="200"></form>`;
-  h+=`<h3>Mission</h3><div class="box">`;
-  if(m&&!['validee','refusee'].includes(m.statut))h+=`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>Confiée à ${esc(agentNom(m.agent))}</b><small>${esc(nomDe(MS,m.statut))} · ${esc(m.branche)}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
-  else{const ag=agentsTries();h+=(m?`<p class="mu small" style="margin:0">Dernière mission : ${esc(nomDe(MS,m.statut))} (${esc(agentNom(m.agent))}).</p>`:'')+(ag.length?`<div class="frow"><label for="t-agent">Confier à</label><select id="t-agent">${ag.map(a=>`<option value="${esc(a.id)}"${!autorise(a,t.jeu)?' disabled':''}>${esc(a.nom)}${!autorise(a,t.jeu)?' (hors périmètre)':!dispo(a)?' (indisponible)':''}</option>`).join('')}</select></div><div class="btns"><button class="btn sm" type="button" data-act="t-confier">Confier à cet agent</button><button class="btn sm ghost" type="button" data-act="t-auto">Attribution automatique</button></div>`:'<p class="mu" style="margin:0">Aucun agent : créez-les dans la page Agents.</p><a class="btn sm ghost" href="#agents">Agents</a>')}
-  h+=`</div><h3>Contrôle qualité</h3><div class="box"><div class="seg" role="group" aria-label="Résultat du test">${QR.map(r=>`<label><input type="radio" name="t-q" value="${r}"${t.qualite.resultat===r?' checked':''}><span>${r}</span></label>`).join('')}</div><input id="t-qnote" placeholder="Note (ce qui a été testé, le problème…)" value="${esc(t.qualite.note)}" maxlength="300" aria-label="Note de test"><div class="btns"><button class="btn sm" type="button" data-act="t-qsave">Enregistrer le test</button>${t.etape==='validation'||t.etape==='audit'?'<button class="btn sm ghost" type="button" data-act="t-valider">Valider la tâche (terminée)</button>':''}</div><p class="hint m0">PASS en audit → la tâche passe en validation. FAIL → retour en production.</p></div>`;
-  h+=`<h3>Commentaires et historique</h3><ul class="thread">${t.fil.map(f=>`<li class="msg ${f.type==='c'?'':'t-a'}"><div class="mh"><b>${esc(f.qui)}</b> · ${fAt(f.date)}</div><p>${esc(f.texte)}</p></li>`).join('')}</ul><form id="com-form" class="frow"><textarea id="com-in" rows="2" placeholder="Écrire un commentaire…" aria-label="Commentaire" style="min-height:4.5rem"></textarea><div><button class="btn sm" type="submit">Commenter</button></div></form><p class="hint">Créée le ${fAt(t.cree)} · modifiée le ${fAt(t.maj)} · fichier taches/${esc(t.id)}.json</p></div>`;
+  h+=`<h3>Commentaires et historique</h3><ul class="thread">${t.fil.map(f=>`<li class="msg ${f.type==='c'?'':'t-a'}"><div class="mh"><b>${esc(f.qui)}</b> · ${fAt(f.date)}${f.src?' · '+esc(f.src):''}</div><p>${esc(f.texte)}</p></li>`).join('')}</ul><form id="com-form" class="frow"><textarea id="com-in" rows="2" placeholder="Écrire un commentaire…" aria-label="Commentaire" style="min-height:4.5rem"></textarea><div><button class="btn sm" type="submit">Commenter</button></div></form><p class="hint">Créée le ${fAt(t.cree)} · modifiée le ${fAt(t.maj)} · fichier taches/${esc(t.id)}.json</p></div>`;
   return h;
 }
 function ficheMission(m){
-  const t=DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent);
-  let h=tete(`${chipDe(MS,m.statut)}${chipQ(m.resultat)}<button class="btn sm ghost danger icon" type="button" data-act="m-del" aria-label="Supprimer la mission" title="Supprimer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>`)+'<div class="dbody">';
-  h+=`<h2 style="font-size:1.4rem">${esc(m.titre)}</h2><p class="mu m0">${j?esc(j.nom):''}${t?` · <button class="lnk" type="button" data-open="t:${esc(t.id)}">voir la tâche</button>`:''}</p>`;
-  h+=`<div class="two"><div class="frow"><label for="m-agent">Agent</label><select id="m-agent" data-mf="agent">${agentsTries().map(x=>`<option value="${esc(x.id)}"${x.id===m.agent?' selected':''}${!autorise(x,m.jeu)?' disabled':''}>${esc(x.nom)}${!autorise(x,m.jeu)?' (hors périmètre)':''}</option>`).join('')}</select></div><div class="frow"><label for="m-br">Branche</label><input id="m-br" data-mf="branche" value="${esc(m.branche)}" autocomplete="off" spellcheck="false"></div></div><div class="frow"><label for="m-pr">Pull request (lien)</label><input id="m-pr" data-mf="pr" value="${esc(m.pr)}" placeholder="https://github.com/…/pull/12" autocomplete="off"></div>${m.pr&&/^https:\/\//.test(m.pr)?`<a class="lnk" href="${esc(m.pr)}" target="_blank" rel="noopener">Ouvrir la pull request</a>`:''}`;
+  const t=DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),p=t&&m.type==='audit'?prodCourante(t):null,fin=['validee','refusee'].includes(m.statut);
+  let h=tete(`${chipDe(MS,m.statut)}${chipDe(MTYPES,m.type)}${chipQ(m.resultat)}<button class="btn sm ghost danger icon" type="button" data-act="m-del" aria-label="Mettre la mission à la corbeille" title="Supprimer">${POUB}</button>`)+'<div class="dbody">';
+  h+=`<h2 style="font-size:1.4rem">${esc(m.titre)}</h2><p class="mu m0">${j?esc(j.nom):''}${t?` · <button class="lnk" type="button" data-open="t:${esc(t.id)}">voir la tâche</button>`:''}${m.tentative>1?' · tentative '+m.tentative:''}</p>`;
+  if(m.verrou){const vif=m.verrou.jusqua>Date.now();h+=`<div class="callout ${vif?'info':'warn'} small">${ICO2.verrou} ${vif?'Exécution en cours':'Verrou expiré'} par <b>${esc(agentNom(m.verrou.par)||m.verrou.par)}</b>${m.verrou.run?' (exécution '+esc(m.verrou.run)+')':''}${m.verrou.jusqua?' · jusqu’à '+hm(new Date(m.verrou.jusqua)):''}. ${vif?'Personne d’autre ne peut l’exécuter en même temps.':''} <button class="lnk" type="button" data-act="m-deverrou">Retirer le verrou</button></div>`}
+  h+=`<div class="two"><div class="frow"><label for="m-agent">Agent</label><select id="m-agent" data-mf="agent"${fin?' disabled':''}>${agentsTries().map(x=>`<option value="${esc(x.id)}"${x.id===m.agent?' selected':''}${!autorise(x,m.jeu)||p&&p.agent===x.id?' disabled':''}>${esc(x.nom)}${!autorise(x,m.jeu)?' (hors périmètre)':p&&p.agent===x.id?' (producteur)':''}</option>`).join('')}</select></div><div class="frow"><label for="m-pri">Priorité</label><select id="m-pri" data-mf="priorite">${optsDe(PRI,m.priorite)}</select></div><div class="frow"><label for="m-br">Branche</label><input id="m-br" data-mf="branche" value="${esc(m.branche)}" autocomplete="off" spellcheck="false"></div><div class="frow"><label for="m-pr">Pull request (lien)</label><input id="m-pr" data-mf="pr" value="${esc(m.pr)}" placeholder="https://github.com/…/pull/12" autocomplete="off"></div></div>`;
   h+=`<div class="frow"><label for="m-ins">Instructions particulières</label><textarea id="m-ins" data-mf="instructions" rows="3" placeholder="Précisions pour cette mission (optionnel)">${esc(m.instructions)}</textarea></div>`;
   if(a&&!autorise(a,m.jeu))h+=`<p class="callout warn">Ce jeu n’est plus dans le périmètre de ${esc(a.nom)}. Changez d’agent ou de périmètre.</p>`;
-  h+=`<h3>1. Envoyer les consignes</h3><div class="box"><p class="m0 small">Tant que l’orchestrateur n’existe pas, copiez ces consignes et collez-les dans ${esc(a?nomDe(TYPES,a.type):'l’agent')}.</p><div class="btns"><button class="btn sm" type="button" data-act="m-copier">Copier les consignes</button>${m.statut==='a_faire'?'<button class="btn sm ghost" type="button" data-act="m-envoyee">C’est envoyé</button>':''}</div><details><summary class="small">Voir les consignes</summary><pre class="cons" id="m-cons">${esc(consignes(m))}</pre></details></div>`;
-  if(['a_faire','en_cours','bloquee'].includes(m.statut))h+=`<h3>2. Enregistrer le rapport de l’agent</h3><div class="box"><textarea id="r-txt" rows="5" placeholder="Collez ici la réponse de l’agent (avec sa ligne « RÉSULTAT : … »)" aria-label="Rapport de l’agent"></textarea><div class="seg" role="group" aria-label="Résultat">${QR.map(r=>`<label><input type="radio" name="r-res" value="${r}"><span>${r}</span></label>`).join('')}</div><button class="btn sm" type="button" data-act="m-rapport">Enregistrer le rapport</button></div>`;
-  if(m.statut==='rapport'||m.statut==='bloquee')h+=`<h3>3. Décider</h3><div class="box"><div class="btns">${m.statut==='rapport'?'<button class="btn sm" type="button" data-act="m-valider">Valider le travail</button>':''}</div><textarea id="m-corr" rows="2" placeholder="${m.statut==='bloquee'?'Ce qui débloque la situation…':'Ce qu’il faut corriger…'}" aria-label="Correction"></textarea><button class="btn sm ghost" type="button" data-act="m-corriger">${m.statut==='bloquee'?'Débloquer et renvoyer':'Demander une correction'}</button></div>`;
-  if(['validee','refusee'].includes(m.statut))h+=`<p class="callout">Mission ${m.statut==='validee'?'validée':'annulée'}.</p>`;
-  else h+=`<button class="lnk" type="button" data-act="m-annuler">Annuler cette mission</button>`;
-  h+=`<h3>Échanges</h3><ul class="thread">${m.messages.map(x=>`<li class="msg t-${x.type}"><div class="mh"><b>${esc(x.de==='moi'?(x.qui||monNom()):agentNom(x.de)||x.de)}</b>${x.type!=='a'?' · '+({instruction:'instruction',reponse:'réponse',question:'question',rapport:'rapport'}[x.type]):''}${x.resultat?' '+chipQ(x.resultat):''} · ${fAt(x.date)}</div><p>${esc(x.texte)}</p></li>`).join('')}</ul>
+  if(!fin){
+    h+=`<h3>Commandes</h3><div class="box"><div class="btns">${m.statut==='a_faire'?'<button class="btn sm" type="button" data-act="mc-lancer">Lancer (orchestrateur)</button>':''}${['a_faire','prete'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-envoyee">Envoyée à la main</button>':''}${['prete','en_cours'].includes(m.statut)?'<button class="btn sm ghost" type="button" data-act="mc-pause">Mettre en pause</button>':''}${m.statut==='pause'?'<button class="btn sm" type="button" data-act="mc-reprendre">Reprendre</button>':''}${m.type==='production'&&m.resultat==='PASS'&&t&&!(auditCourant(t)&&ACTIVES.includes(auditCourant(t).statut))?'<button class="btn sm" type="button" data-act="mc-audit">Demander un audit à un autre agent</button>':''}<button class="btn sm ghost danger" type="button" data-act="mc-annuler">Annuler la mission</button></div><div class="btns"><button class="btn sm ghost" type="button" data-act="m-copier">Copier les consignes</button></div><details><summary class="small">Voir les consignes</summary><pre class="cons" id="m-cons">${esc(consignes(m))}</pre></details><p class="hint m0">« Lancer » rend la mission disponible pour l’orchestrateur. Sans orchestrateur : copiez les consignes, collez-les dans ${esc(a?nomDe(TYPES,a.type):'l’agent')}, puis touchez « Envoyée à la main ».</p></div>`;
+    if(['a_faire','prete','en_cours','pause','bloquee'].includes(m.statut))h+=`<h3>Rapport de l’agent</h3><div class="box"><textarea id="r-txt" rows="5" placeholder="Collez ici la réponse de l’agent (avec sa ligne « RÉSULTAT : … »)" aria-label="Rapport de l’agent"></textarea><div class="seg" role="group" aria-label="Résultat">${QR.map(r=>`<label><input type="radio" name="r-res" value="${r}"><span>${r}</span></label>`).join('')}</div><button class="btn sm" type="button" data-act="m-rapport">Enregistrer le rapport</button></div>`;
+    if(m.statut==='rapport'||m.statut==='bloquee')h+=`<h3>Relancer une correction</h3><div class="box"><textarea id="m-corr" rows="2" placeholder="${m.statut==='bloquee'?'Ce qui débloque la situation…':'Ce qu’il faut corriger…'}" aria-label="Correction"></textarea><button class="btn sm ghost" type="button" data-act="mc-corriger">${m.statut==='bloquee'?'Débloquer et relancer':'Demander une correction'}</button>${m.resultat==='PASS'&&m.type==='production'?'<p class="hint m0">Un rapport PASS ne se valide pas ici : la tâche passe par l’audit indépendant puis par votre validation.</p>':''}</div>`;
+  }else h+=`<p class="callout">Mission ${m.statut==='validee'?'terminée et validée':'annulée'}.</p>`;
+  const v=m.preuves.verif;
+  h+=`<h3>Preuves</h3><div class="box">${m.pr&&/^https:\/\//.test(m.pr)?`<a class="lnk" href="${esc(m.pr)}" target="_blank" rel="noopener">Ouvrir la pull request</a>`:'<p class="mu small m0">Pas encore de pull request.</p>'}${m.preuves.commits.length?`<p class="small m0">Commits : ${m.preuves.commits.map(c=>`<code>${esc(c.slice(0,7))}</code>`).join(' ')}</p>`:''}${m.pr?`<button class="btn sm ghost" type="button" data-act="m-verif">Vérifier la pull request</button>`:''}${v?`<div class="callout ${v.ok?'':'warn'} small"><b>${v.ok?'Contrôle réussi':'Problèmes détectés'}</b> (${fAt(v.date)}) : ${v.fichiers} fichier${v.fichiers>1?'s':''} modifié${v.fichiers>1?'s':''}, branche ${esc(v.tete)} → ${esc(v.base)}, auteur ${esc(v.auteur)}.${v.problemes.length?'<br>'+v.problemes.map(esc).join('<br>'):''}${v.horsPerimetre.length?'<br>Hors périmètre : '+v.horsPerimetre.slice(0,10).map(x=>'<code>'+esc(x)+'</code>').join(' '):''}</div>`:''}</div>`;
+  if(m.executions.length)h+=`<h3>Exécutions</h3><div class="rows">${m.executions.slice().reverse().map(x=>`<div class="rowi"><div class="tl"><b>${esc(x.run||x.id)}</b><small>${esc(agentNom(x.agent)||x.agent)} · ${fAt(x.debut)}${x.fin?' → '+fAt(x.fin):''}${x.note?' · '+esc(x.note):''}</small></div><span class="chip${x.statut==='erreur'?' q-FAIL':x.statut==='terminee'?' q-PASS':' pl'}">${esc(x.statut||'?')}</span></div>`).join('')}</div>`;
+  h+=`<h3>Échanges</h3><ul class="thread">${m.messages.map(x=>`<li class="msg t-${x.type}"><div class="mh"><b>${esc(x.de==='moi'?(x.qui||monNom()):agentNom(x.de)||x.de)}</b>${x.type!=='a'?' · '+({instruction:'instruction',reponse:'réponse',question:'question',rapport:'rapport'}[x.type]):''}${x.resultat?' '+chipQ(x.resultat):''} · ${fAt(x.date)}${x.run?' · '+esc(x.run):''}</div><p>${esc(x.texte)}</p></li>`).join('')}</ul>
   <form id="mm-form" class="box"><div class="two"><div class="frow"><label for="mm-de">De</label><select id="mm-de"><option value="moi">${esc(monNom())}</option>${a?`<option value="${esc(a.id)}">${esc(a.nom)}</option>`:''}</select></div><div class="frow"><label for="mm-type">Type</label><select id="mm-type"><option value="instruction">Instruction</option><option value="reponse">Réponse</option><option value="question">Question</option></select></div></div><textarea id="mm-txt" rows="2" placeholder="Message…" aria-label="Message" style="min-height:4.5rem"></textarea><div><button class="btn sm" type="submit">Ajouter le message</button></div></form><p class="hint">Mission créée le ${fAt(m.cree)} (${m.mode==='auto'?'attribution automatique':'attribution manuelle'}) · fichier missions/${esc(m.id)}.json</p></div>`;
   return h;
 }
-
 /* ================= formulaires ================= */
 function formJeu(j,nouveau){
   j=j||{};
   return `${nouveau?'<p class="hint m0">Seul le nom est obligatoire. La demande arrive dans « Nouvelle demande ».</p>':''}<div class="frow"><label for="f-nom">Nom du jeu</label><input id="f-nom" value="${esc(j.nom||'')}" maxlength="120" autocomplete="off"></div>
   <div class="frow"><label for="f-desc">Pitch : l’idée en quelques phrases</label><textarea id="f-desc" rows="3">${esc(j.description||'')}</textarea></div>
+  ${nouveau?`<div class="frow"><label for="f-modele">Modèle de projet</label><select id="f-modele">${optsDe(DB.studio.modeles,DB.studio.modeles[0]?DB.studio.modeles[0].id:'','Aucun (jeu vide)')}</select><p class="hint m0">Le modèle crée les sections (départements) et les tâches du jeu, avec leurs dépendances. Vous pourrez tout adapter ensuite.</p></div>`:''}
   <div class="two"><div class="frow"><label for="f-dem">Demandé par</label><input id="f-dem" list="l-pers" value="${esc(j.demandeur!=null?j.demandeur:monNom())}" autocomplete="off"></div><div class="frow"><label for="f-genre">Genre</label><input id="f-genre" list="l-genres" value="${esc(j.genre||'')}" autocomplete="off"></div>
   <div class="frow"><label for="f-plat">Plateforme</label><select id="f-plat">${optsTxt(PLATS,j.plateforme||'','Pas encore choisie')}</select></div><div class="frow"><label for="f-pri">Priorité</label><select id="f-pri">${optsDe(PRI,j.priorite||'normale')}</select></div>
   <div class="frow"><label for="f-ech">Date souhaitée</label><input id="f-ech" type="date" value="${esc(j.echeance||'')}"></div><div class="frow"><label for="f-depot">Dépôt GitHub du jeu (optionnel)</label><input id="f-depot" value="${esc(j.depot||'')}" placeholder="${esc(ghOwnerGuess()||'Shogunric')}/nom-du-jeu" autocomplete="off" spellcheck="false"></div></div>
@@ -610,29 +978,45 @@ function lireJeu(){
   if(dep&&!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(dep))return 'Dépôt GitHub : écrivez « propriétaire/nom-du-dépôt », par exemple Shogunric/DriftLAND.';
   const o={nom,description:val('f-desc'),demandeur:val('f-dem'),genre:val('f-genre'),plateforme:val('f-plat'),priorite:val('f-pri'),echeance:val('f-ech'),depot:dep,couleur:radio('f-coul')||'sauge'};
   if(document.getElementById('f-sec'))o.sections=val('f-sec').split('\n').map(s=>s.trim()).filter(Boolean);
+  if(document.getElementById('f-modele'))o.modele=val('f-modele');
   return o;
 }
 function nouveauJeu(etape){
-  modal('Nouvelle demande de jeu',formJeu(null,true),()=>{const o=lireJeu();if(typeof o==='string')return o;const {j,crees}=creerJeu({...o,etape:etape||'demande'});rendre();toast('Demande ajoutée'+(crees.length?' · '+pl(crees.length,'tâche','tâches'):''),()=>{crees.forEach(id=>retirer('taches',id));retirer('jeux',j.id);rendre()})},'Envoyer la demande');
+  modal('Nouvelle demande de jeu',formJeu(null,true),()=>{const o=lireJeu();if(typeof o==='string')return o;const {j,crees}=creerJeu({...o,etape:etape||'demande'});rendre(true);toast('Demande ajoutée'+(crees.length?' · '+pl(crees.length,'tâche créée','tâches créées'):''),()=>{crees.forEach(id=>purger('taches',id));purger('jeux',j.id);rendre(true)})},'Envoyer la demande');
 }
 function modifierJeu(j){
   modal('Modifier « '+j.nom+' »',formJeu(j,false),()=>{const o=lireJeu();if(typeof o==='string')return o;const av=clone(j);Object.assign(j,o);noter(j,'Fiche du jeu modifiée');marquer('jeux',j.id);delete ghCache[av.depot];rendre(true);toast('Jeu modifié',()=>{restaurer('jeux',av);rendre(true)})});
   $('#mfoot').insertAdjacentHTML('afterbegin','<button class="btn ghost danger" type="button" data-act="jeu-del" style="margin-right:auto">Supprimer le jeu</button>');
 }
+function modeleJeu(j){
+  modal('Modèle de projet',`<div class="frow"><label for="mj-m">Appliquer un modèle à « ${esc(j.nom)} »</label><select id="mj-m">${optsDe(DB.studio.modeles,'')}</select><p class="hint m0">Ajoute les sections et les tâches du modèle qui manquent encore (une tâche de même titre n’est pas recréée).</p></div><button class="btn ghost" type="button" data-act="mj-appliquer">Appliquer ce modèle</button><hr style="border:0;border-top:1px solid var(--line);width:100%"><div class="frow"><label for="mj-nom">Ou enregistrer ce jeu comme nouveau modèle</label><input id="mj-nom" value="${esc('Modèle '+j.nom)}" maxlength="80"></div><button class="btn ghost" type="button" data-act="mj-enregistrer">Enregistrer comme modèle</button>`);
+}
+function editerModele(m){
+  const n=!m;m=m||nModele({id:uid(),nom:'Nouveau modèle',sections:[],taches:[]});
+  const lignes=m.taches.map(x=>[x.s,x.t,x.c,x.d.map(d=>d+1).join(',')].join(' ; ')).join('\n');
+  modal(n?'Nouveau modèle':'Modèle « '+m.nom+' »',`<div class="frow"><label for="mo-nom">Nom</label><input id="mo-nom" value="${esc(m.nom)}" maxlength="80"></div><div class="frow"><label for="mo-sec">Sections ou départements (un par ligne)</label><textarea id="mo-sec" rows="5">${esc(m.sections.join('\n'))}</textarea></div><div class="frow"><label for="mo-t">Tâches : une par ligne, sous la forme « Section ; Tâche ; Compétence ; dépend des lignes n° »</label><textarea id="mo-t" rows="10" style="font-size:.9rem" spellcheck="false">${esc(lignes)}</textarea><p class="hint m0">Exemple : « Personnages ; Rig et animations ; Animation ; 7 » = cette tâche attend la fin de la tâche de la ligne 7. Compétences possibles : ${esc(COMPS.join(', '))}.</p></div>`,()=>{
+    const nom=val('mo-nom');if(!nom)return 'Indiquez le nom du modèle.';
+    const tl=val('mo-t').split('\n').map(l=>l.trim()).filter(Boolean);const taches=[];
+    for(let i=0;i<tl.length;i++){const c=tl[i].split(';').map(x=>x.trim());if(!c[1])return 'Ligne '+(i+1)+' : il manque le titre de la tâche (« Section ; Tâche ; Compétence ; dépendances »).';const d=S(c[3]).split(/[ ,]+/).filter(Boolean).map(x=>parseInt(x,10)-1);if(d.some(x=>!(x>=0&&x<tl.length&&x!==i)))return 'Ligne '+(i+1)+' : numéro de dépendance invalide.';taches.push({s:c[0],t:c[1],c:c[2]||'',d})}
+    const o=nModele({id:m.id,nom,sections:val('mo-sec').split('\n'),taches});const av0=clone(DB.studio);
+    const k=DB.studio.modeles.findIndex(x=>x.id===o.id);if(k>=0)DB.studio.modeles[k]=o;else DB.studio.modeles.push(o);marquer('studio');rendre(true);toast('Modèle enregistré',()=>{DB.studio=nStudio(av0);marquer('studio');rendre(true)});
+  },n?'Créer':'Enregistrer');
+  if(!n)$('#mfoot').insertAdjacentHTML('afterbegin',`<button class="btn ghost danger" type="button" data-act="modele-del" data-id="${esc(m.id)}" style="margin-right:auto">Supprimer</button>`);
+}
 function nouvelleTache(pre){
   pre=pre||{};const js=jeuxTries();if(!js.length){nouveauJeu();return}
-  const jid=pre.jeu||FT.jeu||VID||js[0].id;
-  modal('Nouvelle tâche',`<div class="frow"><label for="n-titre">Titre</label><input id="n-titre" maxlength="200" autocomplete="off"></div><div class="two"><div class="frow"><label for="n-jeu">Jeu</label><select id="n-jeu">${optsDe(js,jid)}</select></div><div class="frow"><label for="n-etape">Étape</label><select id="n-etape">${optsDe(ET,pre.etape||'backlog')}</select></div><div class="frow"><label for="n-comp">Compétence</label><select id="n-comp">${optsTxt(COMPS,'','Non précisée')}</select></div><div class="frow"><label for="n-pri">Priorité</label><select id="n-pri">${optsDe(PRI,'normale')}</select></div><div class="frow"><label for="n-sec">Section</label><input id="n-sec" autocomplete="off" list="l-sections"></div><div class="frow"><label for="n-ech">Échéance</label><input id="n-ech" type="date"></div></div><div class="frow"><label for="n-desc">Description</label><textarea id="n-desc" rows="3"></textarea></div>`,
-  ()=>{const titre=val('n-titre');if(!titre)return 'Indiquez le titre de la tâche.';const t=creerTache({titre,jeu:val('n-jeu'),etape:val('n-etape'),competence:val('n-comp'),priorite:val('n-pri'),section:val('n-sec'),echeance:val('n-ech'),description:val('n-desc')});rendre();toast('Tâche ajoutée',()=>{retirer('taches',t.id);rendre()})},'Ajouter');
+  const jid=pre.jeu||FT.jeu||(VUE==='jeu'?VID:'')||js[0].id;
+  modal('Nouvelle tâche',`<div class="frow"><label for="n-titre">Titre</label><input id="n-titre" maxlength="200" autocomplete="off"></div><div class="two"><div class="frow"><label for="n-jeu">Jeu</label><select id="n-jeu">${optsDe(js,jid)}</select></div><div class="frow"><label for="n-etape">Étape</label><select id="n-etape">${optsDe(ET.slice(0,2),pre.etape==='production'?'production':'backlog')}</select></div><div class="frow"><label for="n-comp">Compétence demandée</label><select id="n-comp">${optsTxt(COMPS,'','Non précisée')}</select></div><div class="frow"><label for="n-pri">Priorité</label><select id="n-pri">${optsDe(PRI,'normale')}</select></div><div class="frow"><label for="n-sec">Section</label><input id="n-sec" autocomplete="off" list="l-sections"></div><div class="frow"><label for="n-deb">Début</label><input id="n-deb" type="date" value="${esc(pre.debut||'')}"></div><div class="frow"><label for="n-ech">Échéance</label><input id="n-ech" type="date" value="${esc(pre.echeance||'')}"></div></div><div class="frow"><label for="n-desc">Description</label><textarea id="n-desc" rows="3"></textarea></div>`,
+  ()=>{const titre=val('n-titre');if(!titre)return 'Indiquez le titre de la tâche.';const t=creerTache({titre,jeu:val('n-jeu'),etape:val('n-etape'),competence:val('n-comp'),priorite:val('n-pri'),section:val('n-sec'),debut:val('n-deb'),echeance:val('n-ech'),description:val('n-desc')});rendre(true);toast('Tâche ajoutée',()=>{purger('taches',t.id);rendre(true)})},'Ajouter');
   const j=DB.jeux.get(jid);setDl('l-sections',j?j.sections:[]);
 }
 function formAgent(a){
   const js=jeuxTries(),tous=a.perimetre.jeux.includes('*');
-  return `<div class="two"><div class="frow"><label for="a-nom">Nom</label><input id="a-nom" value="${esc(a.nom)}" maxlength="60" autocomplete="off"></div><div class="frow"><label for="a-type">Type</label><select id="a-type">${optsDe(TYPES,a.type)}</select></div></div>
-  <div class="frow"><label for="a-role">Rôle</label><input id="a-role" list="l-roles" value="${esc(a.role)}" autocomplete="off"></div>
+  return `<div class="two"><div class="frow"><label for="a-nom">Nom</label><input id="a-nom" value="${esc(a.nom)}" maxlength="60" autocomplete="off"></div><div class="frow"><label for="a-type">Moteur</label><select id="a-type">${optsDe(TYPES,a.type)}</select></div>
+  <div class="frow"><label for="a-role">Rôle</label><input id="a-role" list="l-roles" value="${esc(a.role)}" autocomplete="off"></div><div class="frow"><label for="a-gh">Compte GitHub de l’agent</label><input id="a-gh" value="${esc(a.compteGithub)}" placeholder="ex. mon-bot-codex" autocomplete="off" spellcheck="false"></div></div>
   <fieldset><legend class="small" style="font-weight:700">Compétences</legend><div class="checks">${COMPS.map(c=>`<label class="chk"><input type="checkbox" name="a-comp" value="${esc(c)}"${a.competences.includes(c)?' checked':''}>${esc(c)}</label>`).join('')}</div></fieldset>
   <label class="chk"><input type="checkbox" id="a-dispo"${a.disponible?' checked':''}>Disponible pour de nouvelles missions</label>
-  <div class="two"><div class="frow"><label for="a-quota">Quota épuisé jusqu’au</label><input id="a-quota" type="date" value="${esc(a.quotaJusqua)}"></div><div class="frow"><label for="a-qnote">Note sur le quota</label><input id="a-qnote" value="${esc(a.quotaNote)}" placeholder="Ex. : limite hebdomadaire atteinte" autocomplete="off"></div></div>
+  <div class="two"><div class="frow"><label for="a-quota">Indisponible jusqu’au</label><input id="a-quota" type="date" value="${esc(a.quotaJusqua)}"></div><div class="frow"><label for="a-qnote">Raison</label><input id="a-qnote" value="${esc(a.quotaNote)}" placeholder="Ex. : en pause" autocomplete="off"></div></div>
   <fieldset><legend class="small" style="font-weight:700">Périmètre : jeux autorisés</legend><label class="chk"><input type="checkbox" id="a-tous"${tous?' checked':''}>Tous les jeux, y compris les futurs</label><div class="checks">${js.map(j=>`<label class="chk"><input type="checkbox" name="a-jeu" value="${esc(j.id)}"${!tous&&a.perimetre.jeux.includes(j.id)?' checked':''}>${esc(j.nom)}</label>`).join('')}</div></fieldset>
   <fieldset><legend class="small" style="font-weight:700">Périmètre : actions autorisées</legend><div class="checks">${ACTIONS.map(x=>`<label class="chk"><input type="checkbox" name="a-act" value="${x.id}"${a.perimetre.actions.includes(x.id)?' checked':''}>${esc(x.nom)}</label>`).join('')}</div></fieldset>
   <div class="frow"><label for="a-dos">Périmètre : dossiers autorisés (un par ligne, vide = tous)</label><textarea id="a-dos" rows="2" style="min-height:4.5rem" placeholder="Assets/Scripts/&#10;Docs/">${esc(a.perimetre.dossiers.join('\n'))}</textarea></div>
@@ -643,25 +1027,29 @@ function editerAgent(a,nouveau){
   a=a||nAgent({perimetre:{jeux:['*'],actions:['lire']}},'');
   modal(nouveau?'Nouvel agent':a.nom,formAgent(a),()=>{
     const nom=val('a-nom');if(!nom)return 'Indiquez un nom.';
-    const id=a.id||uid(),av0=a.id?clone(a):null;
+    const id=a.id||uid(),av0=a.id?clone(a):null,st0=clone(DB.studio);
     const tous=$('#a-tous').checked,jeux=tous?['*']:$$('#mbody input[name=a-jeu]:checked').map(x=>x.value);
-    const o=nAgent({...a,id,nom,type:val('a-type'),role:val('a-role'),competences:$$('#mbody input[name=a-comp]:checked').map(x=>x.value),disponible:$('#a-dispo').checked,quotaJusqua:val('a-quota'),quotaNote:val('a-qnote'),perimetre:{jeux,actions:$$('#mbody input[name=a-act]:checked').map(x=>x.value),dossiers:val('a-dos').split('\n')},consignes:val('a-cons'),cree:a.cree||Date.now(),fil:a.fil},id);
+    const o=nAgent({...a,id,nom,type:val('a-type'),role:val('a-role'),compteGithub:val('a-gh'),competences:$$('#mbody input[name=a-comp]:checked').map(x=>x.value),disponible:$('#a-dispo').checked,quotaJusqua:val('a-quota'),quotaNote:val('a-qnote'),perimetre:{jeux,actions:$$('#mbody input[name=a-act]:checked').map(x=>x.value),dossiers:val('a-dos').split('\n')},consignes:val('a-cons'),cree:a.cree||Date.now(),fil:a.fil},id);
     noter(o,nouveau?'Agent créé':'Réglages de l’agent modifiés');DB.agents.set(id,o);marquer('agents',id);
     const gdAv=DB.studio.gameDirector;if($('#a-gd').checked&&gdAv!==id){DB.studio.gameDirector=id;marquer('studio')}else if(!$('#a-gd').checked&&gdAv===id){DB.studio.gameDirector='';marquer('studio')}
-    rendre();toast(nouveau?'Agent ajouté':'Agent modifié',()=>{if(av0)restaurer('agents',av0);else retirer('agents',id);if(DB.studio.gameDirector!==gdAv){DB.studio.gameDirector=gdAv;marquer('studio')}rendre()});
+    rendre(true);toast(nouveau?'Agent ajouté':'Agent modifié',()=>{if(av0)restaurer('agents',av0);else purger('agents',id);DB.studio=nStudio(st0);marquer('studio');rendre(true)});
   },nouveau?'Ajouter':'Enregistrer');
   if(!nouveau)$('#mfoot').insertAdjacentHTML('afterbegin',`<button class="btn ghost danger" type="button" data-act="agent-del" data-id="${esc(a.id)}" style="margin-right:auto">Supprimer</button>`);
 }
 function agentsProposes(){
   const P=[
-    {nom:'Game Director',type:'claude',role:'Game Director',competences:['Coordination','Game design','Tests','Écriture'],perimetre:{jeux:['*'],actions:['lire','gdd'],dossiers:[]},consignes:'Tu coordonnes la production : tu découpes les demandes en tâches claires, tu vérifies les rapports des autres agents par rapport au cahier des charges et aux décisions validées, et tu signales les risques. Tu ne modifies pas le code.'},
-    {nom:'Claude',type:'claude',role:'Développeur',competences:['Code','Interface','Tests','Écriture'],perimetre:{jeux:['*'],actions:['lire','ecrire','branche','pr'],dossiers:[]},consignes:'Travaille toujours dans la branche de la mission, fais des commits petits et bien nommés, et ouvre une pull request à la fin. Ne fusionne jamais toi-même.'},
-    {nom:'Codex',type:'codex',role:'Développeur',competences:['Code','Tests'],perimetre:{jeux:['*'],actions:['lire','ecrire','branche','pr'],dossiers:[]},consignes:'Travaille toujours dans la branche de la mission, ajoute des tests quand c’est possible, et ouvre une pull request à la fin. Ne fusionne jamais toi-même.'},
-    {nom:'ChatGPT',type:'chatgpt',role:'Concepteur',competences:['Game design','Écriture','Graphismes 3D'],perimetre:{jeux:['*'],actions:['lire','gdd'],dossiers:[]},consignes:'Tu proposes des idées de game design, des textes et des descriptions de graphismes. Tu ne modifies pas le code.'}
+    {nom:'Game Director',type:'claude',role:'Game Director',competences:['Coordination','Game design','Tests','Écriture'],perimetre:{jeux:['*'],actions:['lire','gdd'],dossiers:[]},consignes:'Tu coordonnes la production : tu découpes les demandes en tâches claires, tu audites le travail des autres agents par rapport au cahier des charges et aux décisions validées, et tu signales les risques. Tu ne modifies pas le code.'},
+    {nom:'Claude',type:'claude',role:'Développeur',competences:['Code','Intégration Unity','Interface','Tests','Écriture'],perimetre:{jeux:['*'],actions:['lire','ecrire','branche','pr'],dossiers:[]},consignes:'Travaille toujours dans la branche de la mission, fais des commits petits et bien nommés, et ouvre une pull request à la fin. Ne fusionne jamais toi-même.'},
+    {nom:'Codex',type:'codex',role:'Développeur',competences:['Code','Intégration Unity','Tests'],perimetre:{jeux:['*'],actions:['lire','ecrire','branche','pr'],dossiers:[]},consignes:'Travaille toujours dans la branche de la mission, ajoute des tests quand c’est possible, et ouvre une pull request à la fin. Ne fusionne jamais toi-même.'},
+    {nom:'ChatGPT',type:'chatgpt',role:'Concepteur',competences:['Game design','Écriture'],perimetre:{jeux:['*'],actions:['lire','gdd'],dossiers:[]},consignes:'Tu proposes des idées de game design, des textes et des descriptions. Tu ne modifies pas le code.'}
   ];
-  const ids=[];for(const p of P){const id=uid();const a=nAgent({...p,id,cree:Date.now()},id);noter(a,'Agent créé');DB.agents.set(id,a);marquer('agents',id);ids.push(id)}
+  const ids=[],st0=clone(DB.studio);for(const p of P){const id=uid();const a=nAgent({...p,id,cree:Date.now()},id);noter(a,'Agent créé');DB.agents.set(id,a);marquer('agents',id);ids.push(id)}
   if(!DB.studio.gameDirector){DB.studio.gameDirector=ids[0];marquer('studio')}
-  rendre();toast('4 agents créés',()=>{ids.forEach(id=>retirer('agents',id));if(DB.studio.gameDirector===ids[0]){DB.studio.gameDirector='';marquer('studio')}rendre()});
+  rendre(true);toast('4 agents créés',()=>{ids.forEach(id=>purger('agents',id));DB.studio=nStudio(st0);marquer('studio');rendre(true)});
+}
+function editerQuota(mid){
+  const q=DB.studio.quotas[mid],nom=nomDe(MOTEURS,mid);
+  modal('Quota de '+nom,`<p class="hint m0">Tous les agents qui utilisent ${esc(nom)} seront indisponibles jusqu’à cette date (incluse).</p><div class="frow"><label for="q-d">Quota épuisé jusqu’au</label><input id="q-d" type="date" value="${esc(q.jusqua)}"></div><div class="frow"><label for="q-n">Note</label><input id="q-n" value="${esc(q.note)}" placeholder="Ex. : limite hebdomadaire atteinte" autocomplete="off"></div><button class="btn sm ghost" type="button" data-act="q-vider">Le quota est de nouveau disponible</button>`,()=>{q.jusqua=okd(val('q-d'))?val('q-d'):'';q.note=val('q-n');marquer('studio');rendre(true);toast('Quota de '+nom+' enregistré')});
 }
 function editerJalon(j,x){
   const n=!x;x=x||{id:uid(),nom:'',date:'',fait:false,depend:''};
@@ -688,29 +1076,109 @@ function editerChecklists(){
     EJ.forEach(e=>{DB.studio.checklists[e.id]=val('cl-'+e.id).split('\n').map(s=>s.trim()).filter(Boolean)});marquer('studio');toast('Tâches des étapes enregistrées');
   });
 }
-
+/* ---------- bibliothèque : fiche d'un asset ---------- */
+let MEDIA_NEUF='';
+function editerAsset(s,pre){
+  const n=!s;s=s||nAsset({id:uid(),...(pre||{})},'');if(n&&pre)s.id=uid();if(!s.id)s.id=uid();MEDIA_NEUF='';
+  const js=jeuxTries();
+  modal(n?'Nouvel asset':s.nom,`<div class="apercu" id="as-img"${s.media?` data-media="${esc(s.media)}"`:''}><span>${s.media?'Chargement de la capture…':'Pas encore de capture'}</span></div><div class="btns"><label class="btn sm ghost" for="as-file">${s.media?'Changer la capture':'Ajouter une capture'}</label><input type="file" id="as-file" accept="image/*" class="vh"></div>
+  <div class="two"><div class="frow"><label for="as-nom">Nom</label><input id="as-nom" value="${esc(s.nom==='Asset'&&n&&!pre?'':s.nom)}" maxlength="120" autocomplete="off"></div><div class="frow"><label for="as-cat">Catégorie</label><select id="as-cat">${optsTxt(CATS,s.categorie)}</select></div>
+  <div class="frow"><label for="as-v">Version</label><input id="as-v" value="${esc(s.version)}" placeholder="1.0" maxlength="30"></div><div class="frow"><label for="as-st">Statut</label><select id="as-st">${optsDe(AST,s.statut)}</select></div>
+  <div class="frow"><label for="as-aut">Auteur ou agent responsable</label><input id="as-aut" list="l-pers" value="${esc(s.auteur)}" autocomplete="off"></div><div class="frow"><label for="as-lic">Licence d’utilisation</label><input id="as-lic" value="${esc(s.licence)}" placeholder="Ex. : interne, CC0, achat Asset Store" autocomplete="off"></div>
+  <div class="frow"><label for="as-src">Emplacement du fichier source</label><input id="as-src" value="${esc(s.source)}" placeholder="Ex. : Shogunric/assets-studio/Personnages/homme.blend" autocomplete="off" spellcheck="false"></div><div class="frow"><label for="as-lien">Lien (optionnel)</label><input id="as-lien" value="${esc(s.lien)}" placeholder="https://…" autocomplete="off"></div>
+  <div class="frow"><label for="as-tri">Nombre de triangles</label><input id="as-tri" type="number" min="0" step="1" value="${s.triangles||''}"></div><div class="frow"><label for="as-lod">LOD disponibles</label><input id="as-lod" value="${esc(s.lods)}" placeholder="Ex. : LOD0 à LOD2" autocomplete="off"></div>
+  <div class="frow"><label for="as-u">Compatibilité Unity</label><input id="as-u" value="${esc(s.unity)}" placeholder="Ex. : 6000.0, URP" autocomplete="off"></div><div class="frow"><label for="as-tags">Mots-clés (séparés par des virgules)</label><input id="as-tags" value="${esc(s.tags.join(', '))}" autocomplete="off"></div></div>
+  <fieldset><legend class="small" style="font-weight:700">Résultat des tests</legend><div class="seg">${['',...QR].map(r=>`<label><input type="radio" name="as-r" value="${r}"${s.test.resultat===r?' checked':''}><span>${r||'Pas testé'}</span></label>`).join('')}</div></fieldset><input id="as-tn" value="${esc(s.test.note)}" placeholder="Ce qui a été testé (Humanoid, LOD, performances…)" aria-label="Note de test" autocomplete="off">
+  <fieldset><legend class="small" style="font-weight:700">Projets qui l’utilisent</legend><div class="checks">${js.map(j=>`<label class="chk"><input type="checkbox" name="as-p" value="${esc(j.id)}"${s.projets.includes(j.id)?' checked':''}>${esc(j.nom)}</label>`).join('')||'<span class="mu small">Aucun jeu.</span>'}</div></fieldset>
+  <div class="frow"><label for="as-desc">Description</label><textarea id="as-desc" rows="3">${esc(s.description)}</textarea></div>`,async()=>{
+    const nom=val('as-nom');if(!nom)return 'Indiquez le nom de l’asset.';const l=val('as-lien');if(l&&!/^https:\/\//.test(l))return 'Le lien doit commencer par https://';
+    let media=s.media;
+    if(MEDIA_NEUF){if(!CFG||CFG.local||!TOKEN)return 'Reliez d’abord GitHub (Réglages) pour enregistrer les captures.';const p='medias/'+s.id+'.jpg';try{await ecrireMedia(p,MEDIA_NEUF,!!s.media);media=p}catch(e){return MSG[e.code]||MSG.http}}
+    const av0=DB.assets.get(s.id)?clone(DB.assets.get(s.id)):null;
+    const o=nAsset({...s,nom,categorie:val('as-cat'),version:val('as-v'),statut:val('as-st'),auteur:val('as-aut'),licence:val('as-lic'),source:val('as-src'),lien:l,triangles:val('as-tri'),lods:val('as-lod'),unity:val('as-u'),tags:val('as-tags').split(',').map(x=>x.trim()),test:{resultat:radio('as-r'),note:val('as-tn'),date:Date.now()},projets:$$('#mbody input[name=as-p]:checked').map(x=>x.value),description:val('as-desc'),media,cree:s.cree||Date.now(),fil:s.fil},s.id);
+    noter(o,av0?'Fiche modifiée':'Ajouté à la bibliothèque');DB.assets.set(o.id,o);marquer('assets',o.id);MEDIA_NEUF='';rendre(true);
+    toast(av0?'Asset modifié':'Asset ajouté à la bibliothèque',()=>{if(av0)restaurer('assets',av0);else purger('assets',o.id);rendre(true)});
+  },n?'Ajouter':'Enregistrer');
+  if(!n)$('#mfoot').insertAdjacentHTML('afterbegin',`<button class="btn ghost danger" type="button" data-act="asset-del" data-id="${esc(s.id)}" style="margin-right:auto">Supprimer</button>`);
+  if(s.media)lireMedia(s.media).then(u=>{const z=$('#as-img');if(z&&u&&z.dataset.media===s.media){z.style.backgroundImage='url("'+u+'")';z.classList.add('img');z.innerHTML=''}else if(z&&!u)z.innerHTML='<span>Capture indisponible hors connexion</span>'}).catch(()=>{});
+}
+function reduireImage(file){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);ko()};im.src=u})}
+/* ---------- corbeille, sauvegarde, recherche ---------- */
+function corbeille(){
+  const L=[];for(const c of COLS)for(const o of DB[c].values())if(o.supprime)L.push({c,o});L.sort((a,b)=>b.o.supprime-a.o.supprime);
+  modal('Corbeille',L.length?`<p class="hint m0">Les éléments supprimés sont gardés 30 jours, puis effacés définitivement.</p><div class="rows">${L.map(x=>`<div class="rowi"><div class="tl"><b>${esc(x.o.nom||x.o.titre)}</b><small>${esc(NOMCOL[x.c])} · supprimé le ${fAt(x.o.supprime)}</small></div><button class="btn sm ghost" type="button" data-act="cb-rest" data-c="${x.c}" data-id="${esc(x.o.id)}">Restaurer</button><button class="ib" type="button" data-act="cb-purge" data-c="${x.c}" data-id="${esc(x.o.id)}" aria-label="Supprimer définitivement">${ICO.x}</button></div>`).join('')}</div>`:'<p class="empty">La corbeille est vide.</p>');
+}
+async function restaurerSauvegarde(file){
+  let o;try{o=JSON.parse(await file.text())}catch(e){toast('Ce fichier n’est pas une sauvegarde lisible.');return}
+  if(!o||o.app!=='demandes-jeux'){toast('Ce fichier n’est pas une sauvegarde de Demandes de jeux.');return}
+  let n=0;
+  for(const c of COLS)for(const x of A(o[c])){if(!x||!x.id)continue;const id=S(x.id),loc=DB[c].get(id),v=NORM[c](x,id);if(!loc||N(v.maj)>N(loc.maj)){DB[c].set(id,v);marquer(c,id);n++}}
+  if(o.studio&&N(o.studio.maj)>N(DB.studio.maj)){DB.studio=nStudio(o.studio);marquer('studio');n++}
+  rendre(true);toast(n?pl(n,'élément restauré','éléments restaurés'):'Rien à restaurer : tout est déjà à jour.');
+}
+function recherche(){
+  modal('Rechercher',`<input type="search" id="rg-q" placeholder="Jeu, tâche, mission, décision, asset…" aria-label="Rechercher partout" autocomplete="off"><div id="rg-res"><p class="hint m0">Tapez au moins 2 lettres. Raccourci : Ctrl + K.</p></div>`);
+}
+function resultatsRecherche(q){
+  q=q.trim().toLowerCase();const z=$('#rg-res');if(!z)return;
+  if(q.length<2){z.innerHTML='<p class="hint m0">Tapez au moins 2 lettres. Raccourci : Ctrl + K.</p>';return}
+  const has=(...s)=>s.join(' ').toLowerCase().includes(q),G=[];
+  const ext=(txt)=>{const i=txt.toLowerCase().indexOf(q);return i<0?'':(i>40?'…':'')+txt.slice(Math.max(0,i-40),i+80)};
+  G.push(['Jeux',vivants('jeux').filter(j=>has(j.nom,j.description,j.gdd,j.genre)).map(j=>({o:'j:'+j.id,t:j.nom,s:ext(j.description+' '+j.gdd)||nomDe(EJ,j.etape)}))]);
+  G.push(['Tâches',vivants('taches').filter(t=>has(t.titre,t.description,t.section)).map(t=>({o:'t:'+t.id,t:t.titre,s:((DB.jeux.get(t.jeu)||{}).nom||'')+' · '+nomDe(ET,t.etape)}))]);
+  G.push(['Missions',vivants('missions').filter(m=>has(m.titre,m.instructions,...m.messages.map(x=>x.texte))).map(m=>({o:'m:'+m.id,t:m.titre,s:agentNom(m.agent)+' · '+nomDe(MS,m.statut)}))]);
+  G.push(['Décisions',vivants('jeux').flatMap(j=>j.decisions.filter(d=>has(d.texte)).map(d=>({o:'j:'+j.id,t:d.texte,s:j.nom+' · '+fD(d.date)})))]);
+  G.push(['Bibliothèque',vivants('assets').filter(a=>has(a.nom,a.description,a.tags.join(' '),a.categorie)).map(a=>({o:'s:'+a.id,t:a.nom,s:a.categorie+(a.version?' · v'+a.version:'')}))]);
+  G.push(['Agents',vivants('agents').filter(a=>has(a.nom,a.role,a.competences.join(' '))).map(a=>({o:'a:'+a.id,t:a.nom,s:a.role}))]);
+  const html=G.filter(g=>g[1].length).map(([n,l])=>`<h3 class="small" style="margin:.6rem 0 .2rem">${n} <span class="mu">${l.length}</span></h3><div class="rows">${l.slice(0,8).map(x=>`<div class="rowi" data-open="${esc(x.o)}" tabindex="0"><div class="tl"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div></div>`).join('')}</div>`).join('');
+  z.innerHTML=html||'<p class="empty">Aucun résultat.</p>';
+}
 /* ================= GitHub d'un jeu ================= */
 async function chargerGitHub(force){
-  const j=DB.jeux.get(VID);if(!j||!j.depot)return;const z=$('#gh-zone');if(!z)return;
+  const j=vivant('jeux',VID);if(!j||!j.depot)return;const z=$('#gh-zone');if(!z)return;
   if(CFG.local||!TOKEN){z.innerHTML='<p class="mu">Reliez d’abord GitHub (Réglages) pour lire les branches, commits et pull requests.</p>';return}
   const c=ghCache[j.depot];
   if(!force&&c&&Date.now()-c.at<120000){z.innerHTML=c.html;return}
   const base='/repos/'+j.depot.split('/').map(encodeURIComponent).join('/');let html;
   try{
-    const [b,cm,pr]=await Promise.all([api(base+'/branches?per_page=50'),api(base+'/commits?per_page=10'),api(base+'/pulls?state=open&per_page=20')]);
+    const [info,b,cm,pr]=await Promise.all([api(base),api(base+'/branches?per_page=100'),api(base+'/commits?per_page=10'),api(base+'/pulls?state=open&per_page=30')]);
     if(b.status===404||cm.status===404)html=`<p class="callout warn">GitHub ne trouve pas ${esc(j.depot)} avec votre clé. Vérifiez le nom, puis sur GitHub ajoutez ce dépôt à la clé (Settings → Developer settings → Personal access tokens → votre clé → Repository access), avec les droits « Contents » et « Pull requests » en lecture.</p>`;
     else if(b.status===401)html=`<p class="callout warn">${MSG.auth}</p>`;
     else{
-      const br=A(b.j),co=A(cm.j),pu=pr.status===200?A(pr.j):null,url='https://github.com/'+j.depot;
-      const mis=new Set([...DB.missions.values()].filter(m=>m.jeu===j.id).map(m=>m.branche));
-      html=`<div class="grid2"><div><h3 style="margin-bottom:.4rem">Pull requests ouvertes</h3>${pu===null?'<p class="mu small">La clé n’a pas le droit de lire les pull requests (« Pull requests : Read-only »).</p>':pu.length?`<div class="rows">${pu.map(p=>`<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/pull/${N(p.number)}" target="_blank" rel="noopener"><div class="tl"><b>#${N(p.number)} ${esc(S(p.title))}</b><small>${esc(S(p.head&&p.head.ref))} → ${esc(S(p.base&&p.base.ref))} · ${esc(S(p.user&&p.user.login))}</small></div></a>`).join('')}</div>`:'<p class="empty">Aucune pull request ouverte.</p>'}
-      <h3 style="margin:1rem 0 .4rem">Branches (${br.length})</h3><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${br.map(x=>`<a class="chip${mis.has(S(x.name))?'':' pl'}" style="text-decoration:none" href="${url}/tree/${encodeURIComponent(S(x.name))}" target="_blank" rel="noopener">${esc(S(x.name))}</a>`).join('')||'<span class="mu">Aucune</span>'}</div><p class="hint">En couleur : les branches des missions.</p></div>
+      const br=A(b.j),co=A(cm.j),pu=pr.status===200?A(pr.j):null,url='https://github.com/'+j.depot,princ=S(info.j&&info.j.default_branch)||'main',bp=br.find(x=>S(x.name)===princ);
+      const mis=new Set(vivants('missions').filter(m=>m.jeu===j.id).map(m=>m.branche));
+      html=(bp?(bp.protected?`<p class="callout small m0">✓ La branche principale <b>${esc(princ)}</b> est protégée : personne ne peut y écrire sans passer par une pull request (selon vos règles GitHub).</p>`:`<p class="callout warn small m0">${ICO2.alerte} La branche principale <b>${esc(princ)}</b> n’est pas protégée : un agent pourrait y écrire directement. <a href="${url}/settings/branches" target="_blank" rel="noopener">La protéger sur GitHub</a> (règle « Require a pull request before merging »).</p>`):'')+
+      `<div class="grid2" style="margin-top:1rem"><div><h3 style="margin-bottom:.4rem">Pull requests ouvertes</h3>${pu===null?'<p class="mu small">La clé n’a pas le droit de lire les pull requests (« Pull requests : Read-only »).</p>':pu.length?`<div class="rows">${pu.map(p=>`<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/pull/${N(p.number)}" target="_blank" rel="noopener"><div class="tl"><b>#${N(p.number)} ${esc(S(p.title))}</b><small>${esc(S(p.head&&p.head.ref))} → ${esc(S(p.base&&p.base.ref))} · ${esc(S(p.user&&p.user.login))}</small></div></a>`).join('')}</div>`:'<p class="empty">Aucune pull request ouverte.</p>'}
+      <h3 style="margin:1rem 0 .4rem">Branches (${br.length})</h3><div class="tags" style="display:flex;flex-wrap:wrap;gap:.35rem">${br.map(x=>`<a class="chip${mis.has(S(x.name))?'':' pl'}" style="text-decoration:none" href="${url}/tree/${encodeURIComponent(S(x.name))}" target="_blank" rel="noopener">${x.protected?ICO2.verrou+' ':''}${esc(S(x.name))}</a>`).join('')||'<span class="mu">Aucune</span>'}</div><p class="hint">En couleur : les branches des missions.</p></div>
       <div><h3 style="margin-bottom:.4rem">Derniers commits</h3>${co.length?`<div class="rows">${co.map(x=>{const cmt=x.commit||{};return `<a class="rowi" style="color:inherit;text-decoration:none" href="${url}/commit/${esc(S(x.sha))}" target="_blank" rel="noopener"><div class="tl"><b>${esc(S(cmt.message).split('\n')[0])}</b><small>${esc(S(cmt.author&&cmt.author.name))} · ${fAt(Date.parse(cmt.author&&cmt.author.date)||0)} · ${esc(S(x.sha).slice(0,7))}</small></div></a>`}).join('')}</div>`:'<p class="empty">Aucun commit.</p>'}</div></div>`;
     }
   }catch(e){html=`<p class="callout warn">${esc(MSG[e.code]||MSG.http)}</p>`}
   ghCache[j.depot]={at:Date.now(),html};const z2=$('#gh-zone');if(z2&&VID===j.id)z2.innerHTML=html;
 }
-
+/* contrôle réel d'une pull request : fichiers modifiés dans le périmètre, compte de l'agent, branche */
+async function verifierPR(m){
+  const x=/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/.exec(m.pr);
+  if(!x){toast('Le lien de la pull request n’est pas reconnu (https://github.com/propriétaire/dépôt/pull/numéro).');return}
+  if(!CFG||CFG.local||!TOKEN){toast('Reliez d’abord GitHub dans Réglages.');return}
+  toast('Vérification de la pull request…');
+  const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
+  let p,f;try{[p,f]=await Promise.all([api(base),api(base+'/files?per_page=100')])}catch(e){toast(MSG[e.code]||MSG.http);return}
+  if(p.status!==200){toast(p.status===404?'Pull request introuvable : la clé a-t-elle accès à ce dépôt ?':MSG.http);return}
+  const a=DB.agents.get(m.agent),j=DB.jeux.get(m.jeu),fichiers=A(f.j).map(o=>S(o.filename)),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
+  const hors=dos.length?fichiers.filter(n=>!dos.some(d=>n.startsWith(d.replace(/^\.?\//,'')))):[];
+  const pb=[];const tete=S(p.j.head&&p.j.head.ref),baseRef=S(p.j.base&&p.j.base.ref),auteur=S(p.j.user&&p.j.user.login);
+  if(hors.length)pb.push(pl(hors.length,'fichier hors des dossiers autorisés','fichiers hors des dossiers autorisés'));
+  if(fichiers.length&&a&&!acts.includes('ecrire'))pb.push(a.nom+' n’a pas le droit de modifier le code');
+  if(a&&!acts.includes('pr'))pb.push(a.nom+' n’a pas le droit d’ouvrir des pull requests');
+  if(a&&a.compteGithub&&auteur.toLowerCase()!==a.compteGithub.toLowerCase())pb.push('auteur @'+auteur+' au lieu de @'+a.compteGithub);
+  if(m.branche&&tete!==m.branche)pb.push('branche « '+tete+' » au lieu de « '+m.branche+' »');
+  if(j&&j.depot&&(x[1]+'/'+x[2]).toLowerCase()!==j.depot.toLowerCase())pb.push('dépôt '+x[1]+'/'+x[2]+' au lieu de '+j.depot);
+  if(p.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
+  const L=lot();L.garder('missions',m);
+  m.preuves.verif={date:Date.now(),ok:!pb.length,base:baseRef,tete,auteur,fichiers:fichiers.length,horsPerimetre:hors.slice(0,50),problemes:pb};
+  msgMission(m,'a','Contrôle de la pull request : '+(pb.length?pb.join(' ; '):'conforme au périmètre'));marquer('missions',m.id);rendre();majTiroir(true);
+  toast(pb.length?'Problèmes détectés : voir les preuves':'Pull request conforme au périmètre',()=>L.annuler());
+}
 /* ================= glisser-déposer (souris et doigt) ================= */
 let drag=null,aRendre=false,justeGlisse=false;const ph=document.createElement('div');ph.className='phd';
 document.addEventListener('pointerdown',e=>{
@@ -775,44 +1243,55 @@ function finir(ok){
 
 /* ================= événements ================= */
 function ouvrir(code){
-  const [k,id]=code.split(':');
-  if(k==='t'&&DB.taches.has(id))ouvrirTiroir('t',id);
-  else if(k==='m'&&DB.missions.has(id))ouvrirTiroir('m',id);
-  else if(k==='j'&&DB.jeux.has(id)){fermerTiroir();location.hash='jeu-'+id}
-  else if(k==='a'&&DB.agents.has(id))editerAgent(DB.agents.get(id),false);
+  const i=code.indexOf(':'),k=code.slice(0,i),id=code.slice(i+1);
+  if(k==='t'&&vivant('taches',id)){fermerModal();ouvrirTiroir('t',id)}
+  else if(k==='m'&&vivant('missions',id)){fermerModal();ouvrirTiroir('m',id)}
+  else if(k==='j'&&vivant('jeux',id)){fermerModal();fermerTiroir();location.hash='jeu-'+id}
+  else if(k==='a'&&vivant('agents',id)){fermerModal();editerAgent(DB.agents.get(id),false)}
+  else if(k==='s'&&vivant('assets',id)){fermerModal();editerAsset(DB.assets.get(id))}
 }
 document.addEventListener('click',async e=>{
   const t=e.target;
   if(t===$('#modal')){fermerModal();return}
   if(t===$('#more')){$('#more').hidden=true;return}
+  if(t.matches('[data-sel],[data-selall]'))return;
   const go=t.closest('[data-go]');if(go&&!justeGlisse){location.hash=go.dataset.go;return}
   const ac=t.closest('[data-act]');
   if(ac){await action(ac.dataset.act,ac,e);return}
-  const on=t.closest('[data-onglet]');if(on){ONGLET=on.dataset.onglet;PREF.onglet=ONGLET;sauverPref();rendre(true);return}
+  const tr=t.closest('[data-tri]');if(tr){const k=tr.dataset.tri;TRI=TRI.k===k?{k,d:-TRI.d}:{k,d:1};rendre(true);return}
+  const on=t.closest('[data-onglet]');if(on){ONGLET=on.dataset.onglet;PREF.onglet=ONGLET;sauverPref();SEL.clear();rendre(true);return}
   const fm=t.closest('[data-fm]');if(fm){FM=fm.dataset.fm;rendre(true);return}
   const op=t.closest('[data-open]');if(op&&!justeGlisse){ouvrir(op.dataset.open);return}
   if(justeGlisse)return;
-  const card=t.closest('.board .card');if(card){const k=card.closest('.board').dataset.kind;if(k==='jeux')location.hash='jeu-'+card.dataset.id;else ouvrirTiroir('t',card.dataset.id)}
+  const card=t.closest('.board .card');if(card){const k=card.closest('.board').dataset.kind;if(k==='jeux')location.hash='jeu-'+card.dataset.id;else ouvrirTiroir('t',card.dataset.id);return}
+  const row=t.closest('table.tl-t tr[data-id]');if(row){ouvrirTiroir('t',row.dataset.id);return}
+  const jour=t.closest('.day[data-jour]');if(jour&&page().contains(jour)){nouvelleTache({echeance:jour.dataset.jour,jeu:VUE==='jeu'?VID:FT.jeu});return}
 });
+function selection(){return [...SEL].map(id=>vivant('taches',id)).filter(Boolean)}
 async function action(a,el,e){
-  const j=DB.jeux.get(VID);
-  const tir=TIR&&(TIR.type==='t'?DB.taches.get(TIR.id):DB.missions.get(TIR.id));
+  const j=vivant('jeux',VID),tir=objTir();
   switch(a){
     case 'm-close':fermerModal();break;
     case 'm-ok':modalOk();break;
     case 'tir-close':fermerTiroir();break;
     case 'plus':$('#more').hidden=false;break;
     case 'lock':verrouiller();break;
+    case 'recherche':$('#more').hidden=true;recherche();break;
     case 'sync':if(CFG&&!CFG.local)sync(true);else toast('Reliez d’abord GitHub dans Réglages.');break;
-    case 'nouveau':modal('Nouveau',`<div class="btns" style="display:grid;gap:.6rem"><button class="btn wide" type="button" data-act="jeu-new">Nouvelle demande de jeu</button><button class="btn wide ghost" type="button" data-act="tache-new">Nouvelle tâche</button><button class="btn wide ghost" type="button" data-act="agent-new">Nouvel agent</button></div>`);break;
+    case 'nouveau':modal('Nouveau',`<div class="btns" style="display:grid;gap:.6rem"><button class="btn wide" type="button" data-act="jeu-new">Nouvelle demande de jeu</button><button class="btn wide ghost" type="button" data-act="tache-new">Nouvelle tâche</button><button class="btn wide ghost" type="button" data-act="asset-new">Nouvel asset</button><button class="btn wide ghost" type="button" data-act="agent-new">Nouvel agent</button></div>`);break;
     case 'jeu-new':fermerModal();nouveauJeu();break;
     case 'jeu-edit':if(j)modifierJeu(j);break;
-    case 'jeu-del':if(j){fermerModal();const av0=clone(j),ts=tachesDe(j.id).map(clone),ms=[...DB.missions.values()].filter(m=>m.jeu===j.id).map(clone);ts.forEach(t=>retirer('taches',t.id));ms.forEach(m=>retirer('missions',m.id));retirer('jeux',j.id);location.hash='jeux';toast('« '+av0.nom+' » supprimé avec '+pl(ts.length,'tâche','tâches'),()=>{restaurer('jeux',av0);ts.forEach(t=>restaurer('taches',t));ms.forEach(m=>restaurer('missions',m));rendre(true)})}break;
+    case 'jeu-modele':if(j)modeleJeu(j);break;
+    case 'mj-appliquer':if(j){const mo=DB.studio.modeles.find(m=>m.id===val('mj-m'));if(!mo)break;fermerModal();const av0=clone(j),c=appliquerModele(j,mo);rendre(true);toast('Modèle appliqué · '+pl(c.length,'tâche créée','tâches créées'),()=>{c.forEach(id=>purger('taches',id));restaurer('jeux',av0);rendre(true)})}break;
+    case 'mj-enregistrer':if(j){const nom=val('mj-nom')||'Modèle '+j.nom;fermerModal();const m=modeleDepuisJeu(j,nom);rendre(true);toast('Modèle « '+m.nom+' » enregistré ('+pl(m.taches.length,'tâche','tâches')+')')}break;
+    case 'jeu-del':if(j){fermerModal();const av0=clone(j),ts=tachesDe(j.id).map(clone),ms=vivants('missions').filter(m=>m.jeu===j.id).map(clone);ts.forEach(t=>retirer('taches',t.id));ms.forEach(m=>retirer('missions',m.id));retirer('jeux',j.id);location.hash='jeux';toast('« '+av0.nom+' » mis à la corbeille avec '+pl(ts.length,'tâche','tâches'),()=>{restaurer('jeux',av0);ts.forEach(t=>restaurer('taches',t));ms.forEach(m=>restaurer('missions',m));rendre(true)})}break;
     case 'tache-new':fermerModal();nouvelleTache();break;
     case 'agent-new':fermerModal();editerAgent(null,true);break;
     case 'agents-def':agentsProposes();break;
-    case 'agent-del':{const ag=DB.agents.get(el.dataset.id);if(!ag)break;fermerModal();const av0=clone(ag),gd=DB.studio.gameDirector===ag.id;retirer('agents',ag.id);if(gd){DB.studio.gameDirector='';marquer('studio')}rendre();toast('Agent supprimé',()=>{restaurer('agents',av0);if(gd){DB.studio.gameDirector=av0.id;marquer('studio')}rendre()});break}
-    case 'auto-tout':attributionAuto([...DB.taches.values()].filter(t=>t.etape==='backlog'&&(!FT.jeu||t.jeu===FT.jeu)));break;
+    case 'agent-del':{const ag=DB.agents.get(el.dataset.id);if(!ag)break;fermerModal();const av0=clone(ag),st0=clone(DB.studio);retirer('agents',ag.id);if(DB.studio.gameDirector===ag.id){DB.studio.gameDirector='';marquer('studio')}rendre(true);toast('Agent mis à la corbeille',()=>{restaurer('agents',av0);DB.studio=nStudio(st0);marquer('studio');rendre(true)});break}
+    case 'quota':editerQuota(el.dataset.id);break;
+    case 'q-vider':{const d=$('#q-d');if(d)d.value='';break}
+    case 'auto-tout':attributionAuto(vivants('taches').filter(t=>t.etape==='backlog'&&vivant('jeux',t.jeu)&&(!FT.jeu||t.jeu===FT.jeu)));break;
     case 'auto-jeu':if(j)attributionAuto(tachesDe(j.id).filter(t=>t.etape==='backlog'));break;
     case 'dec-del':if(j){const av0=clone(j);j.decisions=j.decisions.filter(d=>d.id!==el.dataset.id);noter(j,'Décision retirée');marquer('jeux',j.id);rendre(true);toast('Décision retirée',()=>{restaurer('jeux',av0);rendre(true)})}break;
     case 'jalon-new':if(j)editerJalon(j);break;
@@ -822,21 +1301,49 @@ async function action(a,el,e){
     case 'build-edit':if(j)editerBuild(j,byId(j.builds,el.dataset.id));break;
     case 'build-del':if(j){fermerModal();const av0=clone(j);j.builds=j.builds.filter(x=>x.id!==el.dataset.id);marquer('jeux',j.id);rendre(true);toast('Build supprimée',()=>{restaurer('jeux',av0);rendre(true)})}break;
     case 'gh-refresh':chargerGitHub(true);break;
-    case 't-del':if(tir){const av0=clone(tir);fermerTiroir();retirer('taches',av0.id);rendre();toast('Tâche supprimée',()=>{restaurer('taches',av0);rendre()})}break;
+    case 'cal-prec':CALM=new Date(CALM.getFullYear(),CALM.getMonth()-1,1);rendre(true);break;
+    case 'cal-suiv':CALM=new Date(CALM.getFullYear(),CALM.getMonth()+1,1);rendre(true);break;
+    case 'cal-auj':{const d=new Date();CALM=new Date(d.getFullYear(),d.getMonth(),1);rendre(true);break}
+    /* validations */
+    case 'val-ok':{const t=vivant('taches',el.dataset.id);if(t)validerTache(t);break}
+    case 'val-non':{const t=vivant('taches',el.dataset.id);if(!t)break;modal('Renvoyer en production',`<p class="m0">« ${esc(t.titre)} » repartira en production et le producteur recevra votre remarque.</p><div class="frow"><label for="vn-txt">Ce qu’il faut reprendre</label><textarea id="vn-txt" rows="3"></textarea></div>`,()=>{const x=val('vn-txt');if(!x)return 'Expliquez ce qu’il faut reprendre.';renvoyerProduction(t,x)},'Renvoyer');break}
+    case 'val-audit':{const t=vivant('taches',el.dataset.id);if(!t)break;const L=lot(),m=lancerAudit(t,'auto',L);if(m&&typeof m!=='string'){rendre(true);majTiroir(true);toast('Audit confié à '+agentNom(m.agent),()=>L.annuler())}else{rendre(true);majTiroir(true);toast(typeof m==='string'?m:'Aucun autre agent disponible et autorisé pour auditer cette tâche.')}break}
+    /* fiche tâche */
+    case 't-del':if(tir){const av0=clone(tir);fermerTiroir();retirer('taches',av0.id);rendre(true);toast('Tâche mise à la corbeille',()=>{restaurer('taches',av0);rendre(true)})}break;
     case 'st-del':if(tir){const sid=el.closest('li').dataset.sid;tir.sousTaches=tir.sousTaches.filter(s=>s.id!==sid);marquer('taches',tir.id);majTiroir(true);rendre()}break;
-    case 't-confier':if(tir){const r=attribuer(tir,val('t-agent'),'manuel');if(typeof r==='string')toast(r)}break;
-    case 't-auto':if(tir){const ag=choisirAgent(tir);if(!ag)toast('Aucun agent disponible et autorisé pour ce jeu.');else attribuer(tir,ag.id,'auto')}break;
-    case 't-qsave':if(tir){const r=$('#drawer input[name=t-q]:checked');if(!r){toast('Choisissez PASS, FAIL ou BLOCKED.');break}const av0=clone(tir);tir.qualite={resultat:r.value,note:val('t-qnote'),date:Date.now()};
-      if(r.value==='PASS'&&tir.etape==='audit')tir.etape='validation';if(r.value==='FAIL'&&['audit','validation'].includes(tir.etape))tir.etape='production';
-      noter(tir,'Contrôle qualité : '+r.value+(tir.qualite.note?' — '+tir.qualite.note:''));marquer('taches',tir.id);rendre();majTiroir(true);toast('Test enregistré : '+r.value,()=>{restaurer('taches',av0);rendre();majTiroir(true)})}break;
-    case 't-valider':if(tir)changerEtapeTache(tir,'termine');break;
-    case 'm-del':if(tir){const av0=clone(tir),t=DB.taches.get(av0.tache),avT=t?clone(t):null;fermerTiroir();retirer('missions',av0.id);if(t&&t.mission===av0.id){t.mission='';marquer('taches',t.id)}rendre();toast('Mission supprimée',()=>{restaurer('missions',av0);if(avT)restaurer('taches',avT);rendre()})}break;
+    case 'dep-del':if(tir){tir.dependDe=tir.dependDe.filter(x=>x!==el.dataset.id);noter(tir,'Dépendance retirée');marquer('taches',tir.id);majTiroir(true);rendre()}break;
+    case 't-confier':if(tir){const r=attribuer(tir,val('t-agent'),'manuel','production');if(typeof r==='string')toast(r)}break;
+    case 't-confier-audit':if(tir){const r=attribuer(tir,val('t-agent'),'manuel','audit');if(typeof r==='string')toast(r)}break;
+    case 't-auto':if(tir){const ag=choisirAgent(tir,'production');if(depsNonFinies(tir).length)toast(peutAller(tir,'production'));else if(!ag)toast('Aucun agent disponible et autorisé avec la compétence « '+(tir.competence||'demandée')+' ».');else attribuer(tir,ag.id,'auto','production')}break;
+    case 't-biblio':if(tir){const p=prodCourante(tir);editerAsset(null,{nom:tir.titre,projets:[tir.jeu],tache:tir.id,auteur:p?agentNom(p.agent):'',description:tir.description,statut:'valide',test:{resultat:tir.qualite.resultat,note:tir.qualite.note}})}break;
+    /* fiche mission */
+    case 'm-del':if(tir){const av0=clone(tir),t=vivant('taches',av0.tache),avT=t?clone(t):null;fermerTiroir();retirer('missions',av0.id);if(t&&t.mission===av0.id){t.mission='';marquer('taches',t.id)}rendre(true);toast('Mission mise à la corbeille',()=>{restaurer('missions',av0);if(avT)restaurer('taches',avT);rendre(true)})}break;
     case 'm-copier':if(tir){const txt=consignes(tir);try{await navigator.clipboard.writeText(txt);toast('Consignes copiées : collez-les dans '+(DB.agents.get(tir.agent)?nomDe(TYPES,DB.agents.get(tir.agent).type):'l’agent')+'.')}catch(x){const d=$('#drawer details');if(d){d.open=true;const r=document.createRange();r.selectNodeContents($('#m-cons'));const s=getSelection();s.removeAllRanges();s.addRange(r)}toast('Copie automatique refusée : le texte est sélectionné, copiez-le.')}}break;
-    case 'm-envoyee':if(tir)statutMission(tir,'en_cours','Consignes envoyées à '+agentNom(tir.agent),null);break;
+    case 'mc-lancer':if(tir)commande(tir,'lancer');break;
+    case 'mc-envoyee':if(tir)commande(tir,'envoyee');break;
+    case 'mc-pause':if(tir)commande(tir,'pause');break;
+    case 'mc-reprendre':if(tir)commande(tir,'reprendre');break;
+    case 'mc-annuler':if(tir)commande(tir,'annuler');break;
+    case 'm-deverrou':if(tir)commande(tir,'deverrouiller');break;
+    case 'mc-corriger':if(tir){const x=val('m-corr');if(!x){toast('Écrivez ce qu’il faut corriger.');break}commande(tir,'corriger',x)}break;
+    case 'mc-audit':if(tir){const t=vivant('taches',tir.tache);if(!t)break;if(t.etape!=='audit'&&!peutAller(t,'audit')){t.etape='audit';marquer('taches',t.id)}const L=lot(),m=lancerAudit(t,'manuel',L);rendre(true);majTiroir(true);toast(m&&typeof m!=='string'?'Audit confié à '+agentNom(m.agent):'Aucun autre agent disponible et autorisé pour auditer.',m&&typeof m!=='string'?()=>L.annuler():null)}break;
+    case 'm-verif':if(tir)verifierPR(tir);break;
     case 'm-rapport':if(tir){const txt=val('r-txt');if(!txt){toast('Collez d’abord le rapport de l’agent.');break}let res=($('#drawer input[name=r-res]:checked')||{}).value;if(!res){const mm=/R[ÉE]SULTAT\s*:\s*(PASS|FAIL|BLOCKED)/i.exec(txt);res=mm&&mm[1].toUpperCase()}if(!res){toast('Choisissez le résultat : PASS, FAIL ou BLOCKED.');break}rapport(tir,txt,res)}break;
-    case 'm-valider':if(tir)statutMission(tir,'validee','Travail validé',['audit','validation','production','backlog'].includes((DB.taches.get(tir.tache)||{}).etape)?'termine':null);break;
-    case 'm-corriger':if(tir){const txt=val('m-corr');if(!txt){toast('Écrivez ce qu’il faut corriger.');break}statutMission(tir,'en_cours',txt,'production')}break;
-    case 'm-annuler':if(tir)statutMission(tir,'refusee','Mission annulée',null);break;
+    /* liste : actions groupées */
+    case 'b-aucun':SEL.clear();rendre(true);break;
+    case 'b-auto':attributionAuto(selection().filter(t=>t.etape==='backlog'));break;
+    case 'b-del':{const L=selection().map(clone);L.forEach(t=>retirer('taches',t.id));SEL.clear();rendre(true);toast(pl(L.length,'tâche mise','tâches mises')+' à la corbeille',()=>{L.forEach(t=>restaurer('taches',t));rendre(true)});break}
+    /* bibliothèque */
+    case 'asset-new':fermerModal();editerAsset(null);break;
+    case 'asset-del':{const s=DB.assets.get(el.dataset.id);if(!s)break;fermerModal();const av0=clone(s);retirer('assets',s.id);rendre(true);toast('Asset mis à la corbeille',()=>{restaurer('assets',av0);rendre(true)});break}
+    /* modèles */
+    case 'modele-new':editerModele(null);break;
+    case 'modele-edit':{const m=DB.studio.modeles.find(x=>x.id===el.dataset.id);if(m)editerModele(m);break}
+    case 'modele-del':{fermerModal();const st0=clone(DB.studio);DB.studio.modeles=DB.studio.modeles.filter(x=>x.id!==el.dataset.id);marquer('studio');rendre(true);toast('Modèle supprimé',()=>{DB.studio=nStudio(st0);marquer('studio');rendre(true)});break}
+    /* corbeille et réglages */
+    case 'corbeille':corbeille();break;
+    case 'cb-rest':{const o=DB[el.dataset.c].get(el.dataset.id);if(o){o.supprime=0;noter(o,'Restauré depuis la corbeille');marquer(el.dataset.c,o.id);rendre(true);corbeille();toast('Restauré')}break}
+    case 'cb-purge':{purger(el.dataset.c,el.dataset.id);rendre(true);corbeille();toast('Supprimé définitivement');break}
     case 'relier':ecranGitHub(true);break;
     case 'cle':changerCle();break;
     case 'appareil':ajouterAppareil();break;
@@ -848,7 +1355,7 @@ async function action(a,el,e){
     case 'g-connecter':connecter();break;
     case 'g-local':CFG.local=true;sauverCfg();ouvrirApp();break;
     case 'g-ouvrir':deverrouiller();break;
-    case 'g-oubli':modal('Mot de passe oublié',`<p>Le mot de passe ne peut pas être récupéré. Mais vos données sont en sécurité dans votre dépôt GitHub.</p><p>Vous pouvez réinitialiser cet appareil : choisir un nouveau mot de passe, puis recoller une clé GitHub (ou rescanner un QR code depuis un autre appareil).</p>`,()=>{lsDel(LS_CFG);CFG=null;ecranBienvenue()},'Réinitialiser cet appareil',true);break;
+    case 'g-oubli':modal('Mot de passe oublié',`<p>Le mot de passe ne peut pas être récupéré. Mais vos données sont en sécurité dans votre dépôt GitHub.</p><p>Vous pouvez réinitialiser cet appareil : choisir un nouveau mot de passe, puis recoller une clé GitHub (ou rescanner un QR code depuis un autre appareil). La copie locale, chiffrée avec l’ancien mot de passe, sera effacée.</p>`,()=>{lsDel(LS_CFG);lsDel(LS_DATA);CFG=null;ecranBienvenue()},'Réinitialiser cet appareil',true);break;
     case 'g-rejoindre':rejoindre();break;
     case 'g-annuler-rej':history.replaceState(null,'',location.pathname);demarrage();break;
   }
@@ -857,23 +1364,27 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.classList.contains('qadd')){
     const inp=$('input',f),t=inp.value.trim();if(!t)return;const b=f.closest('.board'),kind=b.dataset.kind,c=f.dataset.col;
-    if(kind==='jeux'){const {j,crees}=creerJeu({nom:t,etape:c,demandeur:monNom()});inp.value='';rendre(true);toast('Jeu ajouté'+(crees.length?' · '+pl(crees.length,'tâche','tâches'):''),()=>{crees.forEach(id=>retirer('taches',id));retirer('jeux',j.id);rendre(true)})}
-    else if(b.dataset.jeu){const tk=creerTache({titre:t,jeu:b.dataset.jeu,etape:c});inp.value='';rendre(true);toast('Tâche ajoutée',()=>{retirer('taches',tk.id);rendre(true)})}
-    else nouvelleTache({etape:c});
-    const ni=$(`.board form.qadd[data-col="${c}"] input`);if(ni&&kind!=='taches'||ni&&b.dataset.jeu)ni.focus();
+    if(kind==='jeux'){const {j,crees}=creerJeu({nom:t,etape:c,demandeur:monNom()});inp.value='';rendre(true);toast('Jeu ajouté'+(crees.length?' · '+pl(crees.length,'tâche','tâches'):''),()=>{crees.forEach(id=>purger('taches',id));purger('jeux',j.id);rendre(true)})}
+    else if(b.dataset.jeu&&['backlog','production'].includes(c)){const tk=creerTache({titre:t,jeu:b.dataset.jeu,etape:'backlog'});inp.value='';rendre(true);toast('Tâche ajoutée au backlog',()=>{purger('taches',tk.id);rendre(true)})}
+    else if(b.dataset.jeu){inp.value='';toast('Les nouvelles tâches commencent dans le Backlog : le circuit (production, audit, validation) les fait avancer.')}
+    else nouvelleTache({etape:'backlog'});
+    const ni=$(`.board form.qadd[data-col="${c}"] input`);if(ni&&(kind==='jeux'||b.dataset.jeu))ni.focus();
     return;
   }
-  const tir=TIR&&(TIR.type==='t'?DB.taches.get(TIR.id):DB.missions.get(TIR.id));
+  const tir=objTir();
   if(f.id==='st-form'&&tir){const t=val('st-in');if(!t)return;tir.sousTaches.push({id:uid(),t,ok:false});marquer('taches',tir.id);majTiroir(true);rendre();$('#st-in').focus()}
   else if(f.id==='com-form'&&tir){const t=val('com-in');if(!t)return;noter(tir,t,'c');marquer('taches',tir.id);majTiroir(true);rendre()}
   else if(f.id==='mm-form'&&tir){const t=val('mm-txt');if(!t)return;msgMission(tir,val('mm-type'),t,val('mm-de'));marquer('missions',tir.id);majTiroir(true);rendre()}
-  else if(f.id==='dec-form'){const j=DB.jeux.get(VID),t=val('dec-in');if(!j||!t)return;j.decisions.push({id:uid(),texte:t,date:today(),par:monNom()});noter(j,'Décision validée : '+t);marquer('jeux',j.id);rendre(true);$('#dec-in')&&$('#dec-in').focus()}
+  else if(f.id==='dec-form'){const j=vivant('jeux',VID),t=val('dec-in');if(!j||!t)return;j.decisions.push({id:uid(),texte:t,date:today(),par:monNom()});noter(j,'Décision validée : '+t);marquer('jeux',j.id);rendre(true);const di=$('#dec-in');if(di)di.focus()}
 });
+const filtreSaisie=(t,obj,k)=>{clearTimeout(t._t);t._t=setTimeout(()=>{obj[k]=t.value;rendre(true);const q=document.getElementById(t.id);if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},250)};
 document.addEventListener('input',e=>{
-  const t=e.target,tir=TIR&&(TIR.type==='t'?DB.taches.get(TIR.id):DB.missions.get(TIR.id));
-  if(t.id==='j-gdd'){const j=DB.jeux.get(VID);if(j){j.gdd=t.value;planifier('jeux',j.id)}return}
-  if(t.id==='ft-q'){clearTimeout(t._t);t._t=setTimeout(()=>{FT.q=t.value;rendre(true);const q=$('#ft-q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},250);return}
-  if(t.id==='fh-q'){clearTimeout(t._t);t._t=setTimeout(()=>{FH.q=t.value;rendre(true);const q=$('#fh-q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},250);return}
+  const t=e.target,tir=objTir();
+  if(t.id==='j-gdd'){const j=vivant('jeux',VID);if(j){j.gdd=t.value;planifier('jeux',j.id)}return}
+  if(t.id==='ft-q')return filtreSaisie(t,FT,'q');
+  if(t.id==='fh-q')return filtreSaisie(t,FH,'q');
+  if(t.id==='fb-q')return filtreSaisie(t,FB,'q');
+  if(t.id==='rg-q'){clearTimeout(t._t);t._t=setTimeout(()=>resultatsRecherche(t.value),150);return}
   if(t.id==='r-nom'){PREF.nom=t.value.trim();sauverPref();return}
   if(!tir)return;
   if(TIR.type==='t'&&t.dataset.f&&['titre','section','description'].includes(t.dataset.f)){tir[t.dataset.f]=t.value;planifier('taches',tir.id);if(t.classList.contains('ttl')){t.style.height='auto';t.style.height=t.scrollHeight+'px'}}
@@ -881,44 +1392,61 @@ document.addEventListener('input',e=>{
   else if(TIR.type==='m'&&t.dataset.mf&&['branche','pr','instructions'].includes(t.dataset.mf)){tir[t.dataset.mf]=t.value.trim();planifier('missions',tir.id)}
   else if(t.id==='r-txt'){const mm=/R[ÉE]SULTAT\s*:\s*(PASS|FAIL|BLOCKED)/i.exec(t.value);if(mm){const r=$(`#drawer input[name=r-res][value=${mm[1].toUpperCase()}]`);if(r)r.checked=true}}
 });
-document.addEventListener('change',e=>{
-  const t=e.target,tir=TIR&&(TIR.type==='t'?DB.taches.get(TIR.id):DB.missions.get(TIR.id));
-  if(t.id==='j-etape'){const j=DB.jeux.get(VID);if(j)changerEtapeJeu(j,t.value);return}
+document.addEventListener('change',async e=>{
+  const t=e.target,tir=objTir();
+  if(t.id==='j-etape'){const j=vivant('jeux',VID);if(j)changerEtapeJeu(j,t.value);return}
   if(t.name==='gddv'){GDDV=t.value;rendre(true);return}
+  if(t.name==='mode-t'){PREF.mode=t.value;sauverPref();SEL.clear();rendre(true);return}
   if(t.id==='f-section'){FT.section=t.value;rendre(true);return}
-  if(['ft-jeu','ft-agent','ft-pri'].includes(t.id)){FT[t.id.slice(3)]=t.value;rendre(true);return}
+  if(['ft-jeu','ft-agent','ft-pri'].includes(t.id)){FT[t.id.slice(3)]=t.value;SEL.clear();rendre(true);return}
   if(['fh-jeu','fh-type'].includes(t.id)){FH[t.id.slice(3)]=t.value;rendre(true);return}
+  if(['fb-cat','fb-statut','fb-jeu'].includes(t.id)){FB[t.id.slice(3)]=t.value;rendre(true);return}
+  if(t.dataset.sel!==undefined){if(t.checked)SEL.add(t.dataset.sel);else SEL.delete(t.dataset.sel);rendre(true);return}
+  if(t.dataset.selall!==undefined){const ids=$$('#page [data-sel]').map(x=>x.dataset.sel);if(t.checked)ids.forEach(i=>SEL.add(i));else SEL.clear();rendre(true);return}
+  if(['b-etape','b-pri','b-ech'].includes(t.id)){
+    const v=t.value,ts=selection();if(!v&&t.id!=='b-ech')return;const L=lot();let ok=0,ko=0,raison='';
+    for(const x of ts){L.garder('taches',x);missionsDe(x.id).forEach(m=>L.garder('missions',m));
+      if(t.id==='b-etape'){if(changerEtapeTache(x,v,null,true))ok++;else{ko++;raison=raison||peutAller(x,v)}}
+      else if(t.id==='b-pri'){if(x.priorite!==v){x.priorite=v;noter(x,'Priorité : '+nomDe(PRI,v));marquer('taches',x.id)}ok++}
+      else{const d=okd(v)?v:'';if(x.echeance!==d){x.echeance=d;noter(x,d?'Échéance : '+fD(d):'Échéance retirée');marquer('taches',x.id)}ok++}}
+    rendre(true);toast(pl(ok,'tâche modifiée','tâches modifiées')+(ko?' · '+ko+' refusée'+(ko>1?'s':'')+' : '+raison:''),ok?()=>L.annuler():null);return;
+  }
   if(t.name==='r-theme'&&window.UI){UI.set({theme:t.value});return}
   if(t.name==='r-size'&&window.UI){UI.set({size:t.value});return}
   if(t.id==='r-gd'){DB.studio.gameDirector=t.value;marquer('studio');rendre(true);return}
   if(t.id==='r-auto'){DB.studio.autoTaches=t.checked;marquer('studio');return}
+  if(t.id==='r-audit'){DB.studio.autoAudit=t.checked;marquer('studio');return}
+  if(t.id==='r-import'){const f=t.files&&t.files[0];t.value='';if(f)restaurerSauvegarde(f);return}
+  if(t.id==='as-file'){const f=t.files&&t.files[0];if(!f)return;try{MEDIA_NEUF=await reduireImage(f);const z=$('#as-img');if(z){z.style.backgroundImage='url("'+MEDIA_NEUF+'")';z.classList.add('img');z.innerHTML='';z.removeAttribute('data-media')}}catch(x){toast('Image illisible.')}return}
   if(t.id==='n-jeu'){const j=DB.jeux.get(t.value);setDl('l-sections',j?j.sections:[]);return}
   if(!tir)return;
   if(TIR.type==='t'){
     if(t.type==='checkbox'&&t.closest('.subs')){const s=byId(tir.sousTaches,t.closest('li').dataset.sid);if(s){s.ok=t.checked;t.closest('li').classList.toggle('ok',s.ok);marquer('taches',tir.id);rendre()}return}
+    if(t.id==='t-dep'){if(!t.value)return;if(creeCycle(tir,t.value)){toast('Impossible : cela créerait une boucle de dépendances.');return}tir.dependDe=uniq([...tir.dependDe,t.value]);noter(tir,'Dépend maintenant de « '+((DB.taches.get(t.value)||{}).titre||'')+' »');marquer('taches',tir.id);majTiroir(true);rendre();return}
     const f=t.dataset.f;if(!f)return;
     if(f==='etape'){changerEtapeTache(tir,t.value);return}
-    if(['jeu','priorite','competence','echeance'].includes(f)){const v=f==='echeance'&&!okd(t.value)?'':t.value;if(tir[f]===v)return;tir[f]=v;noter(tir,{jeu:'Déplacée vers le jeu « '+((DB.jeux.get(v)||{}).nom||'')+' »',priorite:'Priorité : '+nomDe(PRI,v),competence:'Compétence : '+(v||'non précisée'),echeance:v?'Échéance : '+fD(v):'Échéance retirée'}[f]);marquer('taches',tir.id);rendre();majTiroir(true);return}
+    if(['jeu','priorite','competence','echeance','debut'].includes(f)){const v=(f==='echeance'||f==='debut')&&!okd(t.value)?'':t.value;if(tir[f]===v)return;tir[f]=v;if(f==='jeu')tir.dependDe=[];noter(tir,{jeu:'Déplacée vers le jeu « '+((DB.jeux.get(v)||{}).nom||'')+' »',priorite:'Priorité : '+nomDe(PRI,v),competence:'Compétence : '+(v||'non précisée'),echeance:v?'Échéance : '+fD(v):'Échéance retirée',debut:v?'Début : '+fD(v):'Début retiré'}[f]);if(f==='competence'&&tir.attente&&tir.attente!=='audit')tir.attente='';marquer('taches',tir.id);rendre();majTiroir(true);return}
     if(['titre','section','description'].includes(f)){viderPlans();rendre()}
   }else{
-    if(t.dataset.mf==='agent'){const a=DB.agents.get(t.value);if(!a)return;if(!autorise(a,tir.jeu)){toast('Ce jeu n’est pas dans le périmètre de '+a.nom+'.');t.value=tir.agent;return}const av0=clone(tir);tir.agent=a.id;msgMission(tir,'a','Mission confiée à '+a.nom);const tk=DB.taches.get(tir.tache);if(tk){tk.responsable=a.id;marquer('taches',tk.id)}marquer('missions',tir.id);rendre();majTiroir(true);toast('Mission confiée à '+a.nom,()=>{restaurer('missions',av0);rendre();majTiroir(true)})}
+    if(t.dataset.mf==='agent'){const a=vivant('agents',t.value);if(!a)return;const p=tir.type==='audit'?prodCourante(vivant('taches',tir.tache)||{id:''}):null;if(!autorise(a,tir.jeu)||p&&p.agent===a.id){toast(p&&p.agent===a.id?'L’auditeur doit être différent du producteur.':'Ce jeu n’est pas dans le périmètre de '+a.nom+'.');t.value=tir.agent;return}const L=lot();L.garder('missions',tir);tir.agent=a.id;msgMission(tir,'a','Mission confiée à '+a.nom);const tk=vivant('taches',tir.tache);if(tk&&tir.type==='production'){L.garder('taches',tk);tk.responsable=a.id;marquer('taches',tk.id)}marquer('missions',tir.id);rendre();majTiroir(true);toast('Mission confiée à '+a.nom,()=>L.annuler())}
+    else if(t.dataset.mf==='priorite'){tir.priorite=t.value;msgMission(tir,'a','Priorité : '+nomDe(PRI,t.value));marquer('missions',tir.id);rendre();majTiroir(true)}
     else if(t.dataset.mf){viderPlans();rendre()}
   }
 });
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(enAttente){const ae=document.activeElement;if(!(ae&&page().contains(ae)&&ae.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')))rendre(true)}},0)});
 document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&KEY){e.preventDefault();recherche();return}
   if(e.key==='Escape'){if(!$('#modal').hidden){fermerModal();return}if(!$('#more').hidden){$('#more').hidden=true;return}if(TIR){fermerTiroir();return}}
-  if(e.key==='Enter'&&!$('#modal').hidden&&e.target.matches('#mbody input:not([type=checkbox]):not([type=radio])')){e.preventDefault();modalOk();return}
+  if(e.key==='Enter'&&!$('#modal').hidden&&e.target.matches('#mbody input:not([type=checkbox]):not([type=radio]):not(#rg-q)')){e.preventDefault();modalOk();return}
   if(e.key==='Enter'&&e.target.matches('#gcard input')){e.preventDefault();const b=$('#gcard .btn[data-act^="g-"]');if(b)b.click();return}
   if(e.key==='Enter'&&e.target.matches('.subs .st')){e.preventDefault();const s=$('#st-in');if(s)s.focus();return}
   if(e.key==='Enter'&&e.target.matches('.ttl')){e.preventDefault();e.target.blur();return}
-  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-open]:not(button),[data-act]:not(button),.card')){e.preventDefault();e.target.click();return}
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-open]:not(button),[data-act]:not(button),.card,table.tl-t tr[data-id]')){e.preventDefault();e.target.click();return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&undoFn&&!e.target.matches('input,textarea')){e.preventDefault();$('#tundo').click()}
 });
 $('#tundo').addEventListener('click',()=>{const f=undoFn;undoFn=null;$('#toast').hidden=true;if(f)f()});
 $('#veil').addEventListener('click',fermerTiroir);
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#rejoindre=')){demarrage();return}if(KEY)route()});
-
 /* ================= accès : mot de passe, GitHub, appareils ================= */
 const LOGO='<div class="glogo"><img src="icons/icon-192.png" width="40" height="40" alt="">Demandes de jeux</div>';
 function gate(html){$('#app').hidden=true;$('#gate').hidden=false;fermerTiroir();$('#modal').hidden=true;$('#gcard').innerHTML=html;const f=$('#gcard input');if(f)f.focus()}
@@ -933,6 +1461,7 @@ async function creerMdp(){
   busy(true,'Préparation du coffre…');
   const salt=u8b64(rand(16));KEY=await kdf(a,salt,ITER);
   CFG={v:1,salt,iter:ITER,chk:await chiffrer(KEY,'dj-ok'),tok:null,local:true,owner:'',repo:''};sauverCfg();
+  await chargerData();await persisterNow();
   ecranGitHub(false);
 }
 function guideCle(owner){
@@ -961,7 +1490,7 @@ async function connecter(){
   if(r.j&&r.j.private===false)return gerr(MSG.public);
   const autre=CFG.owner&&(CFG.owner!==owner||CFG.repo!==repo);
   CFG.owner=owner;CFG.repo=repo;CFG.branch=S(r.j&&r.j.default_branch)||'main';CFG.tok=await chiffrer(KEY,tok);CFG.local=false;sauverCfg();TOKEN=tok;
-  if(autre){META.sha={};META.del.clear()}
+  if(autre){META.sha={};META.base={};META.del.clear()}
   for(const c of COLS)for(const id of DB[c].keys())if(!META.sha[pathOf(c,id)]){META.dirty.add(pathOf(c,id))}
   persisterNow();ouvrirApp();sync(true);
 }
@@ -972,9 +1501,9 @@ async function deverrouiller(){
   const pw=$('#g-pw').value;if(!pw)return gerr('Tapez votre mot de passe.');
   busy(true,'Ouverture…');
   try{const k=await kdf(pw,CFG.salt,CFG.iter||ITER);if(await dechiffrer(k,CFG.chk)!=='dj-ok')throw 0;KEY=k;TOKEN=CFG.tok?await dechiffrer(k,CFG.tok):''}catch(e){busy(false);KEY=null;return gerr('Mot de passe incorrect.')}
-  ouvrirApp();sync();
+  await chargerData();ouvrirApp();sync();
 }
-function verrouiller(){viderPlans();persisterNow();KEY=null;TOKEN='';$('#more').hidden=true;fermerModal();ecranVerrou()}
+async function verrouiller(){viderPlans();fermerTiroir();await persisterNow();KEY=null;TOKEN='';viderDB();$('#more').hidden=true;fermerModal();ecranVerrou()}
 async function changerCle(){
   modal('Changer la clé GitHub',`<p class="m0">Dépôt : <b>${esc(CFG.owner+'/'+CFG.repo)}</b></p><div class="frow"><label for="k-tok">Nouvelle clé d’accès</label><input id="k-tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>${guideCle(CFG.owner)}`,async()=>{
     const tok=val('k-tok');if(tok.length<20)return 'Collez la clé créée sur GitHub.';
@@ -989,7 +1518,7 @@ async function changerMdp(){
     try{const k=await kdf(o,CFG.salt,CFG.iter||ITER);if(await dechiffrer(k,CFG.chk)!=='dj-ok')throw 0}catch(e){return 'Mot de passe actuel incorrect.'}
     if(a.length<8)return 'Le nouveau mot de passe doit faire au moins 8 caractères.';if(a!==b)return 'Les deux nouveaux mots de passe ne sont pas identiques.';
     const salt=u8b64(rand(16)),k=await kdf(a,salt,ITER);
-    CFG.salt=salt;CFG.iter=ITER;CFG.chk=await chiffrer(k,'dj-ok');CFG.tok=TOKEN?await chiffrer(k,TOKEN):null;KEY=k;sauverCfg();toast('Mot de passe changé. Les QR codes créés avant ne marchent plus.');
+    CFG.salt=salt;CFG.iter=ITER;CFG.chk=await chiffrer(k,'dj-ok');CFG.tok=TOKEN?await chiffrer(k,TOKEN):null;KEY=k;sauverCfg();await persisterNow();toast('Mot de passe changé. Les QR codes créés avant ne marchent plus.');
   });
 }
 function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p class="err">QR code indisponible : utilisez le lien.</p>'}}
@@ -1007,7 +1536,8 @@ async function rejoindre(){
   try{const k=await kdf(pw,REJ.s,REJ.i||ITER);const tok=await dechiffrer(k,REJ.t);
     const autre=CFG&&(CFG.owner!==REJ.o||CFG.repo!==REJ.r);
     CFG={v:1,salt:REJ.s,iter:REJ.i||ITER,chk:await chiffrer(k,'dj-ok'),tok:REJ.t,local:false,owner:REJ.o,repo:REJ.r,branch:REJ.b||''};sauverCfg();KEY=k;TOKEN=tok;
-    if(autre){lsDel(LS_DATA);chargerData()}
+    if(autre)lsDel(LS_DATA);
+    await chargerData();
   }catch(e){busy(false);return gerr('Mot de passe incorrect.')}
   history.replaceState(null,'',location.pathname);REJ=null;ouvrirApp();sync(true);
 }
@@ -1026,7 +1556,7 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('online',()=>{if(KEY)sync()});
 window.addEventListener('pagehide',()=>{viderPlans();persisterNow()});
 function demarrage(){
-  chargerCfg();chargerData();
+  chargerCfg();
   const h=location.hash;
   if(h.startsWith('#rejoindre=')){try{REJ=JSON.parse(atob(unb64url(h.slice(11))));if(!REJ||!REJ.o||!REJ.r||!REJ.s||!REJ.t)throw 0;ecranRejoindre(REJ);return}catch(e){history.replaceState(null,'',location.pathname)}}
   if(!CFG||!CFG.chk){ecranBienvenue();return}
