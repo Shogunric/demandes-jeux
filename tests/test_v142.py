@@ -8,7 +8,7 @@ import asyncio, json, os, sys, time, traceback
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 from fakegh import FakeGH, CLE_ECRITURE, CLE_LECTURE
-from test_v141 import serveur, PREP, LIB
+from test_v141 import serveur, PREP, LIB, VERSION
 from playwright.async_api import async_playwright
 
 RES = []
@@ -40,7 +40,7 @@ async def main():
         await pg.fill('#g-owner', 'Shogunric'); await pg.fill('#g-tok', CLE_ECRITURE); await pg.fill('#g-tokj', CLE_LECTURE); await pg.click('[data-act=g-connecter]')
         await pg.wait_for_selector('#app:not([hidden])', timeout=30000)
         await ev("DJT.synchro()"); T = await ev(PREP)
-        note(7, 'Version 1.4.2, protocole toujours v3', await ev("DJT.APPV") == '1.4.2' and await ev("DJT.PROTO_V") == 3 and 'protocole v3' in gh.files.get('LISEZMOI-AGENTS.md', b'').decode())
+        note(7, 'Version ' + VERSION + ', protocole toujours v3', await ev("DJT.APPV") == VERSION and await ev("DJT.PROTO_V") == 3 and 'protocole v3' in gh.files.get('LISEZMOI-AGENTS.md', b'').decode())
 
         # ============ R1 : clôture d'une mission qui a une PR sans vérification complète ============
         gh.pr(40, ['Assets/Scripts/A.cs'], sha=X1)

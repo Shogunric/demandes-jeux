@@ -5,7 +5,7 @@
    Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.4.2', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.4.3', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
 /* ================= outils ================= */
 const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -564,9 +564,11 @@ const cibleDe=p=>({mission:p.id,tentative:p.tentative,run:runCourant(p),commit:p
 function correspond(a,p){const c=a&&a.cible;if(!c||!p)return false;return c.mission===p.id&&c.tentative===p.tentative&&S(c.run)===S(runCourant(p))&&egalCommit(c.commit,p.preuves.commit)&&S(c.pr)===S(p.pr)&&S(c.branche)===S(p.branche)}
 const auditActif=t=>{const p=prodCourante(t);return auditsDe(t).find(a=>ACTIVES.includes(a.statut)&&!(a.statut==='rapport'&&a.resultat==='PASS')&&correspond(a,p))||null};
 const auditCourant=t=>{const p=prodCourante(t);return auditsDe(t).filter(a=>!['obsolete','refusee'].includes(a.statut)&&correspond(a,p)).pop()||null};
+/* audit valable : un audit de CETTE tâche, qui a rendu PASS et n'a été ni annulé, ni périmé, ni rouvert (relancé, en pause…) */
+const AUDIT_RENDU=['rapport','validee'];
 function auditValide(t){
   const p=prodCourante(t),q=t.qualite;if(!p||q.resultat!=='PASS'||q.source!=='audit'||!q.mission)return false;
-  const a=DB.missions.get(q.mission);if(!a||a.supprime||a.statut==='obsolete'||a.agent===p.agent||a.resultat!=='PASS')return false;
+  const a=DB.missions.get(q.mission);if(!a||a.supprime||a.type!=='audit'||a.tache!==t.id||!AUDIT_RENDU.includes(a.statut)||a.agent===p.agent||a.resultat!=='PASS')return false;
   return correspond(a,p)&&q.tentative===p.tentative&&egalCommit(q.commit,p.preuves.commit)&&S(q.run)===S(runCourant(p));
 }
 /* preuve de pull request : exigée seulement si la mission a une PR (une mission sans modification Git n'en a pas besoin) ;
@@ -790,16 +792,37 @@ function rapport(m,texte,res,run){
   rendre();majTiroir(true);toast('Rapport enregistré : '+res+suite,()=>L.annuler());return true;
 }
 /* commandes d'une mission */
+/* commandes d'une mission. Une mission close (validée, annulée, périmée) ne se rouvre jamais ; chaque commande n'est
+   possible que depuis les statuts où elle a un sens. Renvoie true si la commande est appliquée, false sinon. */
+const CLOSES=['validee','refusee','obsolete'];
+const DEPUIS={lancer:['a_faire'],envoyee:['a_faire','prete'],pause:['prete','en_cours'],reprendre:['pause'],annuler:null,corriger:null,deverrouiller:null};
 function commande(m,act,texte){
+  if(!(act in DEPUIS)){toast('Commande inconnue.');return false}
+  if(CLOSES.includes(m.statut)){toast('Mission '+nomDe(MS,m.statut).toLowerCase()+' : elle est close, aucune commande n’est possible. Créez une nouvelle mission si besoin.');return false}
+  if(DEPUIS[act]&&!DEPUIS[act].includes(m.statut)){toast('Commande impossible : la mission est « '+nomDe(MS,m.statut)+' ».');return false}
   const L=lot(),t=vivant('taches',m.tache);L.garder('missions',m);if(t)L.garder('taches',t);let msg='';
   if(act==='lancer'){m.statut='prete';m.lancement='orchestrateur';msgMission(m,'a','Mission lancée : en file pour l’orchestrateur');msg='Mission en file pour l’orchestrateur'}
   else if(act==='envoyee'){m.statut='en_cours';m.lancement='manuel';const run='manuel-'+uid();m.executions.push({id:run,run,agent:m.agent,tentative:m.tentative,debut:Date.now(),fin:0,statut:'en_cours',note:'consignes envoyées à la main'});msgMission(m,'a','Consignes envoyées à la main à '+agentNom(m.agent)+' (exécution '+run+')','moi','',run);msg='Mission en cours (envoyée à la main)'}
   else if(act==='pause'){m.statut='pause';msgMission(m,'a','Mission mise en pause');msg='Mission en pause'}
   else if(act==='reprendre'){m.statut=m.lancement==='manuel'?'en_cours':m.lancement==='orchestrateur'?'prete':'a_faire';msgMission(m,'a','Mission reprise');msg='Mission reprise'}
-  else if(act==='annuler'){m.statut='refusee';m.verrou=null;const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}msgMission(m,'a','Mission annulée'+(texte?' : '+texte:''));if(t&&t.mission===m.id){t.mission='';if(m.type==='production'&&t.etape==='production')t.etape='backlog';marquer('taches',t.id)}if(t&&m.type==='production')invaliderAudits(t,'mission de production annulée',L);msg='Mission annulée'}
-  else if(act==='corriger'){relancer(m,texte,L);if(t&&m.type==='production'){if(t.etape!=='production'){t.etape='production';noter(t,'Correction demandée à '+agentNom(m.agent))}t.qualite=nQ(null);marquer('taches',t.id);invaliderAudits(t,'correction demandée',L)}msg='Correction demandée : tentative '+m.tentative+(m.statut==='prete'?' remise en file':' à relancer')}
+  else if(act==='annuler'){
+    m.statut='refusee';m.verrou=null;const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}
+    msgMission(m,'a','Mission annulée'+(texte?' : '+texte:''));
+    if(t){
+      if(t.mission===m.id)t.mission='';
+      /* annuler un audit ou une production retire aussi le contrôle qualité qui en dépendait */
+      invaliderAudits(t,(m.type==='audit'?'audit':'mission de production')+' annulé'+(m.type==='audit'?'':'e'),L);
+      if(m.type==='production'&&!prodCourante(t)&&['production','audit','validation'].includes(t.etape)){t.etape='backlog';t.qualite=nQ(null);noter(t,'Plus de mission de production : retour au backlog')}
+      marquer('taches',t.id);
+    }
+    msg='Mission annulée'}
+  else if(act==='corriger'){
+    relancer(m,texte,L);
+    if(t&&m.type==='production'){if(t.etape!=='production'){t.etape='production';noter(t,'Correction demandée à '+agentNom(m.agent))}t.qualite=nQ(null);marquer('taches',t.id)}
+    if(t)invaliderAudits(t,m.type==='audit'?'audit relancé (nouvel avis demandé)':'correction demandée',L);
+    msg='Correction demandée : tentative '+m.tentative+(m.statut==='prete'?' remise en file':' à relancer')}
   else if(act==='deverrouiller'){m.verrou=null;const ex=m.executions.find(x=>x.statut==='en_cours');if(ex){ex.fin=Date.now();ex.statut='interrompue'}msgMission(m,'a','Verrou retiré à la main par '+monNom());if(m.statut==='en_cours'&&m.lancement==='orchestrateur')m.statut='prete';msg='Verrou retiré'}
-  marquer('missions',m.id);rendre();majTiroir(true);toast(msg,()=>L.annuler());
+  marquer('missions',m.id);rendre();majTiroir(true);toast(msg,()=>L.annuler());return true;
 }
 function validerTache(t){return changerEtapeTache(t,'termine')}
 function renvoyerProduction(t,texte){

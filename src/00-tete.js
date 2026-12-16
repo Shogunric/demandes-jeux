@@ -5,4 +5,4 @@
    Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.4.2', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.4.3', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;

@@ -36,7 +36,17 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `vendor/qrcode.js` : QR code pour ajouter un appareil (bibliothèque MIT de Kazuhiko Arase)
 - `fonts/` : police DM Sans (licence SIL Open Font License)
 - `tests/` : tests automatiques (voir `tests/LISEZMOI.md`) et leurs derniers résultats
-- `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md` : rapports des versions de consolidation et de stabilisation
+- `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md`, `RAPPORT-1.4.3.md` : rapports des versions de consolidation et de stabilisation
+
+## Version 1.4.3 : dernier correctif — version figée
+
+**Version de référence figée** avant l'intégration de l'orchestrateur StudioIA : étiquette Git `v1.4.3`
+(https://github.com/Shogunric/demandes-jeux/tree/v1.4.3). Toute évolution suivante partira de cette étiquette.
+Aucune nouvelle fonctionnalité ; données et protocole v3 inchangés. Détails : `RAPPORT-1.4.3.md`.
+
+1. **`auditValide()`** : seul un audit **de cette tâche**, qui a **rendu PASS** et n'a été ni annulé, ni périmé, ni rouvert (relancé, en file, en cours, en pause, bloqué), ni supprimé, permet la validation.
+2. **`commande()`** : une mission close (validée, annulée, périmée) ne se rouvre jamais ; chaque commande n'est acceptée que depuis les statuts où elle a un sens ; annuler ou relancer un audit retire le contrôle qualité qui en dépendait ; annuler la production d'une tâche en Audit ou en Validation la ramène au backlog.
+3. **Tests** : 2 tests de non-régression (`tests/test_v143.py`) ; les 160 contrôles existants relancés : 162 PASS.
 
 ## Version 1.4.2 : stabilisation avant l'orchestrateur StudioIA
 

@@ -1,0 +1,23 @@
+{
+ "version": "1.4.3",
+ "date": "2026-12-16 10:31",
+ "totaux": {
+  "PASS": 2,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "tests": [
+  {
+   "statut": "PASS",
+   "defaut": "T1",
+   "test": "auditValide() : seul un audit de la tâche, rendu PASS (statut « rapport » ou clos « validée »), compte ; annulé, périmé, rouvert, en file, en cours, en pause, bloqué, supprimé, d’une autre tâche ou qui n’est pas un audit : refusé et clôture impossible (12 cas)",
+   "detail": "{'rendu': {'avant': True, 'apres': True, 'termine': ''}, 'annule': {'avant': True, 'apres': False, 'termine': 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.'}, 'perime': {'avant': True, 'apres': False, 'termine': 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.'}, 'rouvert': {'avant': True, 'apres': False, 'termine"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "T2",
+   "test": "commande() : une mission close ne se rouvre jamais, chaque commande respecte son statut de départ, et annuler ou relancer un audit (ou annuler la production) retire le contrôle qualité qui en dépendait (8 vérifications + aucune erreur JavaScript)",
+   "detail": ""
+  }
+ ]
+}

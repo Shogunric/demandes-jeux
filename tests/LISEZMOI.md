@@ -9,7 +9,8 @@ Les tests ouvrent l'appli dans un vrai navigateur (Chromium, sans fenêtre) et r
 | `test_v141.py` | 82 contrôles ciblés sur les 8 défauts corrigés en 1.4.1 (D1 à D8) et la compatibilité (D9) |
 | `test_parcours.py` | 41 contrôles « de bout en bout » : on utilise l'appli comme une personne, du premier lancement au téléphone |
 | `test_v142.py` | 37 contrôles de non-régression de la 1.4.2 : clôture avec PR (R1), commit de la preuve (R2), rapports tardifs (R3), commit changé pendant l'audit (R4), missions sans PR (R5), données et protocole v3 (R7), interface |
-| `resultats-1.4.1.json`, `resultats-parcours.json`, `resultats-1.4.2.json` | Résultats de la dernière exécution |
+| `test_v143.py` | 2 tests de non-régression de la 1.4.3 : `auditValide()` (T1, 12 cas) et `commande()` (T2, 8 vérifications) |
+| `resultats-1.4.1.json`, `resultats-parcours.json`, `resultats-1.4.2.json`, `resultats-1.4.3.json` | Résultats de la dernière exécution |
 
 Chaque contrôle donne **PASS** (réussi), **FAIL** (échoué) ou **BLOCKED** (impossible à exécuter, par exemple un écran introuvable).
 
@@ -26,8 +27,10 @@ Chaque contrôle donne **PASS** (réussi), **FAIL** (échoué) ou **BLOCKED** (i
    python tests/test_v141.py
    python tests/test_parcours.py
    python tests/test_v142.py
+   python tests/test_v143.py
    ```
 4. Chaque test affiche une ligne par contrôle et un total. Le programme se termine avec le code 0 seulement si tout est PASS.
+5. Version attendue : la constante `VERSION` en haut de `test_v141.py` (seul endroit à changer à chaque version).
 
 Les tests démarrent eux-mêmes un petit serveur local (adresse `localhost`). L'accès spécial aux fonctions internes
 (`window.DJT`) n'existe **que** sur `localhost` avec `?tests` dans l'adresse : il n'est jamais actif sur le site publié.
