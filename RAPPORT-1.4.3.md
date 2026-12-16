@@ -1,7 +1,7 @@
 # Rapport — Demandes de jeux 1.4.3 (dernier correctif, version figée)
 
 Date : 16/12/2026 · Version précédente : 1.4.2 · Protocole agents/orchestrateur : **v3, inchangé**
-Étiquette Git de la version figée : **`v1.4.3`**
+Version figée : branche Git **`version-1.4.3-figee`** (étiquette `v1.4.3` à créer depuis GitHub, voir plus bas)
 
 ## En bref
 
@@ -61,9 +61,10 @@ Aucune assertion existante n'a été modifiée. La version attendue par les test
 
 ## Version figée
 
-- L'étiquette Git **`v1.4.3`** marque exactement le code publié. Elle ne bouge plus.
-- Pour retrouver cette version plus tard : https://github.com/Shogunric/demandes-jeux/tree/v1.4.3 (bouton « Code » → « Download ZIP »).
-- Les prochaines évolutions (intégration de l'orchestrateur StudioIA) partiront de cette étiquette.
+- La branche **`version-1.4.3-figee`** contient exactement le code publié en 1.4.3. Elle ne recevra plus aucune modification : les évolutions suivantes se feront sur `main`.
+- Pour retrouver cette version plus tard : https://github.com/Shogunric/demandes-jeux/tree/version-1.4.3-figee (bouton « Code » → « Download ZIP »).
+- **Étiquette `v1.4.3`** : l'environnement de travail de Claude n'a pas le droit d'envoyer d'étiquette (tag) sur GitHub (refus 403). Une étiquette est plus sûre qu'une branche car elle ne peut pas avancer par erreur. Pour la créer depuis GitHub : dépôt `demandes-jeux` → **Releases** → **Draft a new release** → **Choose a tag** : taper `v1.4.3`, **Create new tag** → **Target** : branche `version-1.4.3-figee` → titre « Demandes de jeux 1.4.3 » → **Publish release**.
+- Les prochaines évolutions (intégration de l'orchestrateur StudioIA) partiront de cette version.
 
 ## Limites restantes
 

@@ -40,8 +40,10 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 
 ## Version 1.4.3 : dernier correctif — version figée
 
-**Version de référence figée** avant l'intégration de l'orchestrateur StudioIA : étiquette Git `v1.4.3`
-(https://github.com/Shogunric/demandes-jeux/tree/v1.4.3). Toute évolution suivante partira de cette étiquette.
+**Version de référence figée** avant l'intégration de l'orchestrateur StudioIA : branche `version-1.4.3-figee`
+(https://github.com/Shogunric/demandes-jeux/tree/version-1.4.3-figee), qui ne reçoit plus aucune modification.
+Une étiquette (release) `v1.4.3` peut être créée sur le même commit depuis GitHub (Releases → Draft a new release).
+Toute évolution suivante partira de cette version.
 Aucune nouvelle fonctionnalité ; données et protocole v3 inchangés. Détails : `RAPPORT-1.4.3.md`.
 
 1. **`auditValide()`** : seul un audit **de cette tâche**, qui a **rendu PASS** et n'a été ni annulé, ni périmé, ni rouvert (relancé, en file, en cours, en pause, bloqué), ni supprimé, permet la validation.
