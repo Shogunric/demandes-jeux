@@ -41,6 +41,12 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md`, `RAPPORT-1.4.3.md` : rapports des versions de consolidation et de stabilisation
 - `RAPPORT-1.5.0.md` : nouvelle identité et nouvelles fonctions (cahier des charges, bibliothèque, agent de secours, recette Unity, images du PC)
 
+## Version 1.5.1 : mises à jour en un toucher
+
+- Quand une nouvelle version est publiée, elle se télécharge toute seule ; un bandeau « Nouvelle version prête » apparaît en haut de l’écran. « Mettre à jour » enregistre les données sur l’appareil puis recharge l’appli (mot de passe à retaper) ; « × » la garde pour la prochaine ouverture.
+- L’appli vérifie s’il existe une nouvelle version à l’ouverture, à chaque retour sur l’appli et toutes les 30 minutes.
+- Le module est dans `ui.js`, identique dans Demandes de jeux, Mes comptes, Mes mots de passe et Mon budget. Test : `tests/test_maj.py` (vrai service worker, deux fausses nouvelles versions).
+
 ## Version 1.5.0 : nouvelle identité « Studio ForSure » et fonctions de production
 
 Détail complet et résultats des tests : `RAPPORT-1.5.0.md`. La 1.4.3 reste figée sur la branche `version-1.4.3-figee`.

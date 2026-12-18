@@ -8,7 +8,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); RACINE = os.path.dirname(ICI)
 sys.path.insert(0, ICI)
 from fakegh import FakeGH, CLE_ECRITURE, CLE_LECTURE, DONNEES, JEU
 from playwright.async_api import async_playwright
-VERSION = '1.5.0'   # version attendue de l'appli testée (seul endroit à changer à chaque version)
+VERSION = '1.5.1'   # version attendue de l'appli testée (seul endroit à changer à chaque version)
 PROTO = 4           # version attendue du protocole des agents
 
 RES = []

@@ -1,6 +1,6 @@
 {
  "version": "1.4.2",
- "date": "2026-12-18 15:54",
+ "date": "2026-12-18 17:10",
  "totaux": {
   "PASS": 37,
   "FAIL": 0,
@@ -10,7 +10,7 @@
   {
    "statut": "PASS",
    "defaut": 7,
-   "test": "Version 1.5.0, protocole v4 (v3 en 1.4.2 ; v4 en 1.5.0, compatible)",
+   "test": "Version 1.5.1, protocole v4 (v3 en 1.4.2 ; v4 en 1.5.0, compatible)",
    "detail": ""
   },
   {
@@ -197,7 +197,7 @@
    "statut": "PASS",
    "defaut": 7,
    "test": "Toutes les missions écrites dans le dépôt ont un statut du protocole v3",
-   "detail": "{'prete', 'obsolete', 'validee', 'refusee', 'a_faire', 'rapport'}"
+   "detail": "{'validee', 'prete', 'obsolete', 'a_faire', 'rapport', 'refusee'}"
   },
   {
    "statut": "PASS",

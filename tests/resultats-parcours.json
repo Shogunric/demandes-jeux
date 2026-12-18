@@ -1,6 +1,6 @@
 {
  "version": "1.4.1",
- "date": "2026-12-18 15:56",
+ "date": "2026-12-18 17:10",
  "totaux": {
   "PASS": 42,
   "FAIL": 0,
@@ -101,7 +101,7 @@
    "statut": "PASS",
    "defaut": "R",
    "test": "contrôle de la PR : fichier hors périmètre et mauvais auteur détectés",
-   "detail": "Problèmes détectés (18 déc., 15:56) : 2 fichiers vérifiés sur 2, commit c0ffee000000, branche mission/abc-test → main, a"
+   "detail": "Problèmes détectés (18 déc., 17:09) : 2 fichiers vérifiés sur 2, commit c0ffee000000, branche mission/abc-test → main, a"
   },
   {
    "statut": "PASS",
@@ -113,13 +113,13 @@
    "statut": "PASS",
    "defaut": "R",
    "test": "contrôle de la PR corrigée : conforme",
-   "detail": "Contrôle réussi (18 déc., 15:56) : 1 fichier vérifié sur 1, commit c0ffee000000, branche mission/abc-test → main, auteur codex-bot."
+   "detail": "Contrôle réussi (18 déc., 17:09) : 1 fichier vérifié sur 1, commit c0ffee000000, branche mission/abc-test → main, auteur codex-bot."
   },
   {
    "statut": "PASS",
    "defaut": "R",
    "test": "nouveau rapport du producteur : un nouvel audit vise le nouveau commit",
-   "detail": "[('a_faire', {'mission': 'mxt426jm636r0i6', 'tentative': 3, 'run': 'manuel-mxt42hrt541l2m7', 'commit': 'c0ffee0000000000000000000000000000000002', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/abc-test'})]"
+   "detail": "[('a_faire', {'mission': 'mxt6od692i005x3', 'tentative': 3, 'run': 'manuel-mxt6oob63m125m6', 'commit': 'c0ffee0000000000000000000000000000000002', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/abc-test'})]"
   },
   {
    "statut": "PASS",

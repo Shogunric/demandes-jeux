@@ -5,7 +5,7 @@
    Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.5.0', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.5.1', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
 /* ================= outils ================= */
 const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2185,6 +2185,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('online',()=>{if(KEY)sync()});
 window.addEventListener('pagehide',()=>{viderPlans();persisterNow()});
+/* bandeau « Mettre à jour » (ui.js) : tout enregistrer sur l'appareil avant de recharger */
+window.addEventListener('ui-avant-maj',()=>{viderPlans();persisterNow()});
 function demarrage(){
   chargerCfg();
   const h=location.hash;

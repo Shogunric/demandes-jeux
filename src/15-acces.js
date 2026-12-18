@@ -127,6 +127,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('online',()=>{if(KEY)sync()});
 window.addEventListener('pagehide',()=>{viderPlans();persisterNow()});
+/* bandeau « Mettre à jour » (ui.js) : tout enregistrer sur l'appareil avant de recharger */
+window.addEventListener('ui-avant-maj',()=>{viderPlans();persisterNow()});
 function demarrage(){
   chargerCfg();
   const h=location.hash;

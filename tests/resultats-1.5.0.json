@@ -1,6 +1,6 @@
 {
- "version": "1.5.0",
- "date": "2026-12-18 15:55",
+ "version": "1.5.1",
+ "date": "2026-12-18 17:10",
  "totaux": {
   "PASS": 40,
   "FAIL": 0,
@@ -16,7 +16,7 @@
   {
    "statut": "PASS",
    "defaut": "N1",
-   "test": "Version 1.5.0 ; menus renommés : Salle de contrôle, À décider, Chaîne de production, Le plateau, Journal",
+   "test": "Version 1.5.1 ; menus renommés : Salle de contrôle, À décider, Chaîne de production, Le plateau, Journal",
    "detail": "('Salle de contrôle', [])"
   },
   {
@@ -137,13 +137,13 @@
    "statut": "PASS",
    "defaut": "N5",
    "test": "Interface : « Valider » ouvre la recette ; sans case cochée c’est refusé ; cochée, la tâche est terminée et la recette est gardée (qui, quand, tentative, remarque)",
-   "detail": "{'e': 'termine', 'r': {'date': 1797605748429, 'par': 'Moi', 'mission': 'mxt41rr33l5l3k4', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}}"
+   "detail": "{'e': 'termine', 'r': {'date': 1797610235062, 'par': 'Moi', 'mission': 'mxt6pxrf4r0z4m0', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}}"
   },
   {
    "statut": "PASS",
    "defaut": "N5",
    "test": "La recette est écrite dans le fichier de la tâche sur GitHub",
-   "detail": "{'date': 1797605748429, 'par': 'Moi', 'mission': 'mxt41rr33l5l3k4', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}"
+   "detail": "{'date': 1797610235062, 'par': 'Moi', 'mission': 'mxt6pxrf4r0z4m0', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}"
   },
   {
    "statut": "PASS",
@@ -191,13 +191,13 @@
    "statut": "PASS",
    "defaut": "N7",
    "test": "Scan : une fiche par dossier d’images (dossier .git ignoré, fichiers texte ignorés), empreinte sha256 exacte, dimensions lues",
-   "detail": "[{'c': 'Batiments', 'n': 'Batiments', 'cat': 'Bâtiments', 'f': [['Muraille.png', '4c11072252070b6fb652c8e0e4f175a0f5be33e35c6ddde1714bf51318796b68', 64, 96, False]], 'media': 'medias/mxt41uzs5h6x6s0.jpg'}, {'c': 'Img/Francs/ARCH/CARDS', 'n': 'ARCH · CARDS', 'cat': 'Personnages', 'f': [['T1.png', '7de25b1c3c365a34e33fd9ca67aaeab0a716b709b50327a71ac1606cbabea121', 64, 96, False], ['T2.png', '038134b"
+   "detail": "[{'c': 'Batiments', 'n': 'Batiments', 'cat': 'Bâtiments', 'f': [['Muraille.png', '4c11072252070b6fb652c8e0e4f175a0f5be33e35c6ddde1714bf51318796b68', 64, 96, False]], 'media': 'medias/mxt6q0ts57731s2.jpg'}, {'c': 'Img/Francs/ARCH/CARDS', 'n': 'ARCH · CARDS', 'cat': 'Personnages', 'f': [['T1.png', '7de25b1c3c365a34e33fd9ca67aaeab0a716b709b50327a71ac1606cbabea121', 64, 96, False], ['T2.png', '038134b"
   },
   {
    "statut": "PASS",
    "defaut": "N7",
    "test": "Scan : une petite miniature par fiche dans medias/ ; les images d’origine ne sont pas envoyées",
-   "detail": "(['medias/mxt41uzs5h6x6s0.jpg', 'medias/mxt41v0e3m625h2.jpg', 'medias/mxt41v0p5i1s5s3.jpg'], ['/repos/Shogunric/studio-pilotage/contents/medias/mxt41uzs5h6x6s0.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt41v0e3m625h2.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt41v0p5i1s5s3.jpg'])"
+   "detail": "(['medias/mxt6q0ts57731s2.jpg', 'medias/mxt6q0u4096f1v3.jpg', 'medias/mxt6q0uh162k5k2.jpg'], ['/repos/Shogunric/studio-pilotage/contents/medias/mxt6q0ts57731s2.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt6q0u4096f1v3.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt6q0uh162k5k2.jpg'])"
   },
   {
    "statut": "PASS",
