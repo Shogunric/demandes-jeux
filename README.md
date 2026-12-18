@@ -7,12 +7,14 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 
 ## Ce que fait l'appli
 
-- **Tableau de bord** : avancement de chaque jeu, éléments à traiter (rapports à valider, blocages, retards), disponibilité des agents.
+- **Salle de contrôle** : la chaîne de production en 5 étapes, ce qui attend votre décision, qui travaille maintenant (« Le plateau ») et l'avancement de chaque jeu.
 - **Jeux** : chaque demande avance d'étape en étape (Nouvelle demande → En étude → Validée → Conception → Développement → Tests → Publié). À chaque étape, les tâches prévues sont créées automatiquement.
 - **Page d'un jeu** : tâches en colonnes (Backlog, Production, Audit, Validation, Terminé), cahier des charges (GDD) et décisions validées, jalons et builds, branches, commits et pull requests GitHub, historique.
-- **Missions** : une tâche confiée à un agent, à la main ou automatiquement (agent disponible, autorisé sur ce jeu, avec la bonne compétence et le moins chargé). Les consignes sont générées avec le périmètre de l'agent, les décisions et un extrait du cahier des charges. Le rapport de l'agent (PASS, FAIL ou BLOCKED) fait avancer la tâche.
-- **Agents** : rôle, compétences, disponibilité et quota, périmètre (jeux, dossiers et actions autorisés), consignes permanentes, Game Director.
-- **Historique** : toutes les actions, de vous et des agents.
+- **Missions** : une tâche confiée à un agent, à la main ou automatiquement (agent disponible, autorisé sur ce jeu, avec la bonne compétence et le moins chargé). Les consignes sont générées avec le périmètre de l'agent, les décisions, le sommaire et les parties utiles du cahier des charges, et la bibliothèque à réutiliser. Le rapport de l'agent (Réussi, À corriger ou Bloqué ; PASS, FAIL ou BLOCKED dans les données) fait avancer la tâche.
+- **Recette Unity** : avant de valider, vous cochez ce que vous avez vérifié vous-même dans Unity. Les tâches « Test en jeu (vous) » ne sont jamais confiées aux agents.
+- **Le plateau (agents)** : rôle, compétences, disponibilité et quota, périmètre (jeux, dossiers et actions autorisés), consignes permanentes, Game Director. Quota épuisé : les missions pas encore commencées passent à un agent de secours.
+- **Bibliothèque** : éléments réutilisables ; le scan du dossier d'images du PC crée une fiche par dossier, avec les empreintes des fichiers et une petite miniature (les images restent sur le PC).
+- **Journal** : toutes les actions, de vous et des agents.
 
 ## Où sont les données
 
@@ -34,9 +36,23 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `sw.js` : fonctionnement hors ligne
 - `manifest.webmanifest`, `icons/` : installation comme application (PC et téléphone)
 - `vendor/qrcode.js` : QR code pour ajouter un appareil (bibliothèque MIT de Kazuhiko Arase)
-- `fonts/` : police DM Sans (licence SIL Open Font License)
+- `fonts/` : polices DM Sans et JetBrains Mono (licence SIL Open Font License)
 - `tests/` : tests automatiques (voir `tests/LISEZMOI.md`) et leurs derniers résultats
 - `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md`, `RAPPORT-1.4.3.md` : rapports des versions de consolidation et de stabilisation
+- `RAPPORT-1.5.0.md` : nouvelle identité et nouvelles fonctions (cahier des charges, bibliothèque, agent de secours, recette Unity, images du PC)
+
+## Version 1.5.0 : nouvelle identité « Studio ForSure » et fonctions de production
+
+Détail complet et résultats des tests : `RAPPORT-1.5.0.md`. La 1.4.3 reste figée sur la branche `version-1.4.3-figee`.
+
+- **Identité** : barre latérale vert sapin, accent ambre réservé à ce qui vous attend, polices DM Sans et JetBrains Mono (identifiants, commits, chemins). Menus renommés : Salle de contrôle, À décider, Chaîne de production, Le plateau, Journal. Résultats affichés Réussi / À corriger / Bloqué.
+- **Fiche de tâche** : « Prochaine étape » en tête (ambre quand c'est à vous), parcours vertical (qui, quand, quel commit), propriétés compactes, détails techniques repliés, suppression en bas.
+- **Cahier des charges** : chemin du fichier complet dans le dépôt du jeu (« ⋯ → Modifier le jeu »), import depuis le dépôt avec la clé de lecture, consignes avec sommaire + parties utiles à la tâche (12 000 caractères au plus).
+- **Bibliothèque dans les consignes** : règle « réutiliser, sinon adapter, sinon créer », 15 éléments utiles au plus avec leur dossier sur le PC ; jamais d'images lourdes dans Git.
+- **Agent de secours** : quand un quota (moteur ou agent) est déclaré épuisé, les missions « à lancer » et « en file » passent à un autre agent compétent (jamais le producteur pour un audit) ; annulable.
+- **Recette Unity** : liste à cocher (Réglages → Studio) avant chaque validation, liée à la tentative et au commit ; tâches « Test en jeu (vous) » réservées à vous.
+- **Images du PC** : réglage « Dossier des images sur le PC », bouton « Scanner le dossier images » (Chrome ou Edge sur ordinateur).
+- **Protocole des agents v4** (compatible v3) : nouveaux champs `recette`, `gddFichier`, `dossierImages`, `chemin`, `fichiers`, `scan`.
 
 ## Version 1.4.3 : dernier correctif — version figée
 

@@ -19,6 +19,7 @@ class FakeGH:
         s.prs = {}          # numéro -> dict(head, user, sha, files, changed_files, erreurs, merged)
         s.coupure = set()   # numéros de PR dont la liste de fichiers coupe la connexion
         s.protege = True    # branche principale du jeu protégée ?
+        s.jeufichiers = {}  # fichiers du dépôt du jeu (chemin -> octets), lus avec la clé de lecture (1.5.0 : cahier des charges)
 
     def sha(s, b): return hashlib.sha1(b).hexdigest()
     def put(s, path, obj): s.files[path] = json.dumps(obj, ensure_ascii=False, indent=2).encode()
@@ -51,6 +52,16 @@ class FakeGH:
         if reste == '': return await resp(200, {'default_branch': 'main', 'private': True})
         if reste == '/branches': return await resp(200, [{'name': 'main', 'protected': s.protege}, {'name': 'mission/test', 'protected': False}])
         if reste == '/commits': return await resp(200, [{'sha': 'a1b2c3d4e5', 'commit': {'message': 'Ajout du menu', 'author': {'name': 'Codex', 'date': '2026-12-15T10:00:00Z'}}}])
+        if reste.startswith('/contents/'):
+            p = reste[len('/contents/'):]
+            if p not in s.jeufichiers: return await resp(404, {'message': 'Not Found'})
+            b = s.jeufichiers[p]   # comme GitHub : au-delà de 1 Mo, « content » est vide et il faut lire le blob
+            return await resp(200, {'sha': s.sha(b), 'size': len(b), 'content': '' if len(b) > 1000000 else base64.b64encode(b).decode(), 'encoding': 'none' if len(b) > 1000000 else 'base64'})
+        if reste.startswith('/git/blobs/'):
+            sh = reste.rsplit('/', 1)[1]
+            for b in s.jeufichiers.values():
+                if s.sha(b) == sh: return await resp(200, {'sha': sh, 'content': base64.b64encode(b).decode(), 'encoding': 'base64'})
+            return await resp(404, {'message': 'Not Found'})
         if reste == '/pulls': return await resp(200, [{'number': n, 'title': 'PR %d' % n, 'head': {'ref': p['head']}, 'base': {'ref': 'main'}, 'user': {'login': p['user']}} for n, p in s.prs.items()])
         g = re.match(r'^/pulls/(\d+)(/files)?$', reste)
         if g and int(g.group(1)) in s.prs:

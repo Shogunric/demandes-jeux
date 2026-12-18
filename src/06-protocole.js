@@ -1,10 +1,19 @@
 /* ================= protocole écrit dans le dépôt de données (LISEZMOI-AGENTS.md) ================= */
-const PROTO_V=3;
-const PROTOCOLE=`# Studio de jeux — protocole v3 pour les agents et l'orchestrateur
+const PROTO_V=4;
+const PROTOCOLE=`# Studio de jeux — protocole v${PROTO_V} pour les agents et l'orchestrateur
 
 Ce dépôt (privé) contient les données de l'appli « Demandes de jeux ». Chaque élément est un fichier JSON.
 L'appli lit et écrit ces fichiers avec l'API GitHub ; l'orchestrateur et les agents (Claude, Codex, ChatGPT…) font de même,
 en respectant les règles ci-dessous. Version du protocole : ${PROTO_V} (appli ${APPV}).
+
+Nouveautés de la v4 (appli 1.5.0), toutes compatibles avec la v3 :
+- **recette humaine** : une tâche n'est terminée qu'après la recette de l'humain dans Unity (\`taches/<id>.json\` → \`recette\`),
+  liée à la tentative et au commit vus ; liste des points dans \`studio.json\` → \`recette\` (liste vide = pas de recette) ;
+- **tâches « Test en jeu (vous) »** (\`competence\` = \`"Test en jeu (vous)"\`) : réservées à l'humain, jamais confiées à un agent ;
+- **cahier des charges dans le dépôt du jeu** : \`jeux/<id>.json\` → \`gddFichier\` (chemin du fichier complet) ;
+- **bibliothèque et images du PC** : \`studio.json\` → \`dossierImages\`, \`assets/<id>.json\` → \`chemin\`, \`fichiers\` (empreintes sha256), \`scan\` ;
+  les images lourdes ne vont jamais dans Git ;
+- **agent de secours** : quand un quota est épuisé, l'appli passe les missions \`a_faire\` et \`prete\` des agents touchés à un autre agent.
 
 Nouveautés de la v3 : chaque audit vise une tentative, une exécution et un commit précis (\`cible\`) ; statut \`obsolete\` ;
 champ \`lancement\` ; \`executions[].tentative\` ; vérification complète des pull requests (\`preuves.verif.statut\`) ;
@@ -14,13 +23,13 @@ dossiers de périmètre stricts ; deux clés GitHub séparées ; les champs inco
 
 | Fichier | Contenu |
 |---|---|
-| \`studio.json\` | Réglages : \`gameDirector\` (id d'agent), \`autoAudit\`, \`quotas\` par moteur (\`claude\`, \`codex\`, \`chatgpt\` : \`jusqua\` AAAA-MM-JJ), \`modeles\` de projet |
-| \`jeux/<id>.json\` | Un jeu : \`nom\`, \`depot\` (« propriétaire/dépôt »), \`etape\`, \`gdd\` (Markdown), \`decisions\`, \`jalons\`, \`builds\`, \`sections\` |
-| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`section\`, \`etape\`, \`competence\`, \`dependDe\` (ids de tâches), \`debut\`, \`echeance\`, \`missions\` (ids, dans l'ordre), \`mission\` (dernière mission), \`qualite\` |
+| \`studio.json\` | Réglages : \`gameDirector\` (id d'agent), \`autoAudit\`, \`quotas\` par moteur (\`claude\`, \`codex\`, \`chatgpt\` : \`jusqua\` AAAA-MM-JJ), \`modeles\` de projet, \`dossierImages\` (dossier des images sur le PC de production), \`recette\` (points de la recette humaine) |
+| \`jeux/<id>.json\` | Un jeu : \`nom\`, \`depot\` (« propriétaire/dépôt »), \`etape\`, \`gdd\` (Markdown), \`gddFichier\` (chemin du cahier des charges complet dans \`depot\`), \`decisions\`, \`jalons\`, \`builds\`, \`sections\` |
+| \`taches/<id>.json\` | Une tâche : \`jeu\`, \`titre\`, \`description\`, \`section\`, \`etape\`, \`competence\`, \`dependDe\` (ids de tâches), \`debut\`, \`echeance\`, \`missions\` (ids, dans l'ordre), \`mission\` (dernière mission), \`qualite\`, \`recette\` (écrite par l'humain seulement) |
 | \`agents/<id>.json\` | Un agent (rôle logique) : \`nom\`, \`type\` (moteur : claude, codex, chatgpt, humain, autre), \`role\`, \`competences\`, \`disponible\`, \`compteGithub\`, \`perimetre\` (\`jeux\`, \`dossiers\`, \`actions\`), \`consignes\` |
 | \`missions/<id>.json\` | L'exécution d'une tâche par un agent : \`type\` (\`production\` ou \`audit\`), \`tache\`, \`jeu\`, \`agent\`, \`statut\`, \`lancement\`, \`priorite\`, \`tentative\`, \`branche\`, \`pr\`, \`cible\` (audit), \`instructions\`, \`verrou\`, \`executions\`, \`messages\`, \`preuves\` |
-| \`assets/<id>.json\` | Un élément de la bibliothèque commune : \`categorie\`, \`version\`, \`auteur\`, \`licence\`, \`source\`, \`triangles\`, \`lods\`, \`unity\`, \`test\`, \`projets\`, \`media\` |
-| \`medias/<id>.jpg\` | Capture d'un asset |
+| \`assets/<id>.json\` | Un élément de la bibliothèque commune : \`categorie\`, \`version\`, \`auteur\`, \`licence\`, \`source\`, \`triangles\`, \`lods\`, \`unity\`, \`test\`, \`projets\`, \`media\`, \`chemin\` (dossier relatif à \`studio.dossierImages\`), \`fichiers\` (\`nom\`, \`octets\`, \`empreinte\` sha256, \`l\`, \`h\`, \`manquant\`), \`scan\` |
+| \`medias/<id>.jpg\` | Capture ou miniature d'un asset (petite image ; les originaux restent sur le PC) |
 | \`pc/etat.json\` | (écrit par l'orchestrateur) état de l'ordinateur de production |
 
 Dates : \`maj\`, \`cree\`, \`date\`, \`debut\`/\`fin\` d'exécution et \`jusqua\` d'un verrou sont en millisecondes depuis 1970 ;
@@ -60,8 +69,28 @@ Un élément avec \`supprime\` > 0 est dans la corbeille : l'ignorer.
    (même mission, même tentative, même run, même commit, même pull request, même branche), la tâche passe en \`validation\` avec
    \`qualite\` = \`{"resultat": "PASS", "source": "audit", "mission": "<id audit>", "tentative", "run", "commit"}\`.
    Si l'audit est FAIL, la tâche revient en \`production\`, l'audit passe à \`validee\` et la production est relancée (voir plus bas).
-5. **Validation humaine** puis **Terminé** : réservées à l'humain, dans l'appli. Refusées si l'audit n'est plus valable ou si la
-   vérification de la pull request n'est pas \`ok\`. Un agent ne met jamais une tâche à \`termine\` ni une mission à \`validee\`.
+5. **Recette et validation humaines** puis **Terminé** : réservées à l'humain, dans l'appli. Refusées si l'audit n'est plus valable,
+   si la vérification de la pull request n'est pas \`ok\`, ou si la recette manque. La recette
+   \`{"date", "par", "mission", "tentative", "commit", "points": [...], "note"}\` ne vaut que pour la mission, la tentative et le commit
+   qu'elle a vus. Un agent ne met jamais une tâche à \`termine\` ni une mission à \`validee\`, et n'écrit jamais \`recette\`.
+
+Une tâche dont \`competence\` vaut \`"Test en jeu (vous)"\` est faite par l'humain lui-même dans Unity : ne jamais lui créer de
+mission ; elle se termine par la recette de l'humain dès que ses dépendances sont terminées.
+
+### Cahier des charges et bibliothèque
+
+- Si \`gddFichier\` est renseigné, le cahier des charges complet est ce fichier du dépôt du jeu : le lire avant de travailler. Les
+  consignes n'en donnent que le sommaire et les parties utiles à la tâche.
+- Avant de créer un élément (personnage, ville, véhicule, arme, animation, son, composant) : **réutiliser** ce qui existe dans
+  \`assets/\`, sinon **adapter** un élément existant (en citant son nom et sa version), sinon seulement **créer**. Le rapport dit lequel.
+- Les images, textures et modèles lourds restent sur le PC de production, dans \`studio.dossierImages\` + \`chemin\` de l'asset :
+  ne jamais les ajouter à Git. Git garde le code, les fiches JSON, les chemins, les empreintes et de petites miniatures.
+
+### Quota épuisé : agent de secours
+
+Quand un quota de moteur (\`studio.quotas\`) ou d'agent (\`quotaJusqua\`) est déclaré épuisé, l'appli confie les missions
+\`a_faire\` et \`prete\` des agents touchés à un autre agent disponible qui a la compétence (pour un audit : jamais le producteur).
+Les missions \`en_cours\` ne sont pas touchées. L'orchestrateur relit donc \`agent\` juste avant de verrouiller une mission.
 
 ### Invalidation des audits
 
@@ -92,7 +121,7 @@ avec la correction, et son exécution en cours éventuelle est close (\`interrom
 5. En finissant : ajouter un message \`{"id": "<unique>", "de": "<id agent>", "type": "rapport", "texte": "...", "resultat": "PASS|FAIL|BLOCKED", "date": <ms>, "run": "<run>"}\`,
    mettre \`statut\` à \`rapport\` (\`bloquee\` si BLOCKED), \`resultat\`, \`pr\`, \`preuves.commit\` et \`preuves.commits\`,
    compléter l'exécution (\`fin\`, \`statut\` : \`terminee\`, \`bloquee\` ou \`erreur\`, \`note\`) et vider \`verrou\` (\`null\`).
-6. Pour une question à l'humain : message \`type: "question"\` ; l'appli l'affiche dans « Mes validations ».
+6. Pour une question à l'humain : message \`type: "question"\` ; l'appli l'affiche dans « À décider ».
 
 ## Vérification d'une pull request (\`preuves.verif\`)
 

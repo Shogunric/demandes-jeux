@@ -1,6 +1,6 @@
 {
  "version": "1.4.1",
- "date": "2026-12-16 10:30",
+ "date": "2026-12-18 15:52",
  "totaux": {
   "PASS": 82,
   "FAIL": 0,
@@ -22,20 +22,20 @@
   {
    "statut": "PASS",
    "defaut": 9,
-   "test": "Protocole v3 écrit dans le dépôt des données",
-   "detail": "# Studio de jeux — protocole v3 pour les agents et l'orchest"
+   "test": "Protocole v4 écrit dans le dépôt des données",
+   "detail": "# Studio de jeux — protocole v4 pour les agents et l'orchest"
   },
   {
    "statut": "PASS",
    "defaut": 9,
-   "test": "Numéro de version 1.4.3",
+   "test": "Numéro de version 1.5.0",
    "detail": ""
   },
   {
    "statut": "PASS",
    "defaut": 1,
    "test": "L’audit vise la mission, la tentative, l’exécution et le commit produits",
-   "detail": "{'mission': 'mxpxjftx1a381d5', 'tentative': 1, 'run': 'manuel-mxpxjfu5715n1x6', 'commit': 'abc1234def0', 'pr': '', 'branche': 'mission/test'}"
+   "detail": "{'mission': 'mxt3xwj91634361', 'tentative': 1, 'run': 'manuel-mxt3xwji645l6v6', 'commit': 'abc1234def0', 'pr': '', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",
@@ -47,7 +47,7 @@
    "statut": "PASS",
    "defaut": 1,
    "test": "Audit PASS de la tentative 1 → contrôle qualité rattaché à l’audit, la tentative, l’exécution et le commit",
-   "detail": "{'resultat': 'PASS', 'note': 'Audit de Directeur', 'date': 1797413415920, 'par': 'ag-directeur', 'source': 'audit', 'mission': 'mxpxjfu74y606w2', 'tentative': 1, 'run': 'manuel-mxpxjfu5715n1x6', 'commit': 'abc1234def0'}"
+   "detail": "{'resultat': 'PASS', 'note': 'Audit de Directeur', 'date': 1797605566978, 'par': 'ag-directeur', 'source': 'audit', 'mission': 'mxt3xwjk3j6f4b1', 'tentative': 1, 'run': 'manuel-mxt3xwji645l6v6', 'commit': 'abc1234def0'}"
   },
   {
    "statut": "PASS",
@@ -71,19 +71,19 @@
    "statut": "PASS",
    "defaut": 1,
    "test": "Le nouvel audit vise la tentative 2, sa nouvelle exécution et son nouveau commit",
-   "detail": "{'mission': 'mxpxjftx1a381d5', 'tentative': 2, 'run': 'manuel-mxpxjfua1x3x3w5', 'commit': 'beef5678cafe', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+   "detail": "{'mission': 'mxt3xwj91634361', 'tentative': 2, 'run': 'manuel-mxt3xwjs291g074', 'commit': 'beef5678cafe', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",
    "defaut": 1,
    "test": "Un nouveau commit trouvé sur la pull request (non livré par le producteur) : preuve refusée, audit déjà PASS périmé, validation impossible",
-   "detail": "{'v0': True, 'verif': 'probleme', 'commit': 'beef5678cafe', 'A2': 'obsolete', 'valide': False, 'etape': 'audit', 'termine0': 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.', 'cible3': {'mission': 'mxpxjftx1a381d5', 'tentative': 2, 'run': 'manuel-"
+   "detail": "{'v0': True, 'verif': 'probleme', 'commit': 'beef5678cafe', 'A2': 'obsolete', 'valide': False, 'etape': 'audit', 'termine0': 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.', 'cible3': {'mission': 'mxt3xwj91634361', 'tentative': 2, 'run': 'manuel-"
   },
   {
    "statut": "PASS",
    "defaut": 1,
    "test": "Après un nouveau rapport du producteur avec ce commit, le nouvel audit vise ce commit et la preuve est acceptée",
-   "detail": "{'mission': 'mxpxjftx1a381d5', 'tentative': 2, 'run': 'manuel-mxpxjfvq632w2e2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
+   "detail": "{'mission': 'mxt3xwj91634361', 'tentative': 2, 'run': 'manuel-mxt3xwld1i0p3m2', 'commit': 'c0ffee0000000000000000000000000000000001', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/test'}"
   },
   {
    "statut": "PASS",
@@ -173,7 +173,7 @@
    "statut": "PASS",
    "defaut": 3,
    "test": "Interface : la fiche de la tâche montre la dépendance cassée",
-   "detail": "BacklogD3 éclairageParcoursProductionRapport du producteurAudit indépendantContrôle qualité PASSVotre validation Cette t"
+   "detail": "BacklogD3 éclairageProchaine étape Cette tâche attend : tâche introuvable (mxt3xxbl1t6c2x6) (retirez cette dépendance).P"
   },
   {
    "statut": "PASS",

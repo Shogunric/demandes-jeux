@@ -118,7 +118,7 @@ function ouvrirApp(){
   $('#gate').hidden=true;$('#app').hidden=false;
   if(!location.hash||location.hash.startsWith('#rejoindre='))history.replaceState(null,'',location.pathname+'#accueil');
   VUE='';route();
-  if(!intervalle)intervalle=setInterval(()=>{if(KEY&&!document.hidden)sync()},60000);
+  if(!intervalle){intervalle=setInterval(()=>{if(KEY&&!document.hidden)sync()},60000);setInterval(()=>{if(!document.hidden)majSync()},30000)}
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){cache=Date.now();viderPlans();persisterNow();return}

@@ -8,7 +8,7 @@ import asyncio, json, os, sys, time, traceback
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 from fakegh import FakeGH, CLE_ECRITURE, CLE_LECTURE
-from test_v141 import serveur, PREP, LIB, VERSION
+from test_v141 import serveur, PREP, LIB, VERSION, PROTO
 from playwright.async_api import async_playwright
 
 RES = []
@@ -40,7 +40,7 @@ async def main():
         await pg.fill('#g-owner', 'Shogunric'); await pg.fill('#g-tok', CLE_ECRITURE); await pg.fill('#g-tokj', CLE_LECTURE); await pg.click('[data-act=g-connecter]')
         await pg.wait_for_selector('#app:not([hidden])', timeout=30000)
         await ev("DJT.synchro()"); T = await ev(PREP)
-        note(7, 'Version ' + VERSION + ', protocole toujours v3', await ev("DJT.APPV") == VERSION and await ev("DJT.PROTO_V") == 3 and 'protocole v3' in gh.files.get('LISEZMOI-AGENTS.md', b'').decode())
+        note(7, 'Version ' + VERSION + ', protocole v%d (v3 en 1.4.2 ; v4 en 1.5.0, compatible)' % PROTO, await ev("DJT.APPV") == VERSION and await ev("DJT.PROTO_V") == PROTO and ('protocole v%d' % PROTO) in gh.files.get('LISEZMOI-AGENTS.md', b'').decode())
 
         # ============ R1 : clôture d'une mission qui a une PR sans vérification complète ============
         gh.pr(40, ['Assets/Scripts/A.cs'], sha=X1)
@@ -162,7 +162,7 @@ async def main():
         statuts = {gh.get(k).get('statut') for k in gh.files if k.startswith('missions/')}
         note(7, 'Toutes les missions écrites dans le dépôt ont un statut du protocole v3', statuts <= set(ms), statuts)
         proto = await ev("DJT.PROTOCOLE")
-        note(7, 'Le texte du protocole v3 est inchangé (hors numéro de version de l’appli)', proto.count('protocole v3') == 1 and 'preuves.verif' in proto and '`cible`' in proto)
+        note(7, 'Le protocole garde les règles de la v3 (vérification des PR, cible des audits)', proto.count('protocole v%d' % PROTO) == 1 and 'preuves.verif' in proto and '`cible`' in proto and 'Nouveautés de la v3' in proto)
 
         # ============ interface ============
         r = await ev(js(r"""const t=tache('UI pause'),P=prod(t);D.commande(P,'envoyee');D.commande(P,'pause');window.UI1=P.id;

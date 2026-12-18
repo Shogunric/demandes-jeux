@@ -1,0 +1,251 @@
+{
+ "version": "1.5.0",
+ "date": "2026-12-18 15:55",
+ "totaux": {
+  "PASS": 40,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "tests": [
+  {
+   "statut": "PASS",
+   "defaut": "N8",
+   "test": "Recette Unity proposée par défaut (4 points) ; une liste vidée exprès reste vide ; une ancienne config v3 reçoit la liste par défaut",
+   "detail": "{'r': ['Le projet s’ouvre dans Unity sans erreur dans la console', 'La scène se lance (Play) et la fonction marche comme décrit', 'Conforme au cahier des charges et aux décisions', 'Rien d’autre n’a été cassé'], 'd': '', 'vide': [], 'ancien': 4}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N1",
+   "test": "Version 1.5.0 ; menus renommés : Salle de contrôle, À décider, Chaîne de production, Le plateau, Journal",
+   "detail": "('Salle de contrôle', [])"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N1",
+   "test": "Salle de contrôle : chaîne de production en 5 étapes, « À décider » et « Le plateau » sur la même page",
+   "detail": "5"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N1",
+   "test": "Résultats affichés « Réussi / À corriger / Bloqué » (valeurs PASS/FAIL/BLOCKED inchangées dans les données)",
+   "detail": "['Réussi', 'PASS']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N1",
+   "test": "Fiche de tâche : « Prochaine étape », parcours en 5 étapes, détails techniques repliés, « Supprimer la tâche » en bas (plus dans l’en-tête)",
+   "detail": "{'next': True, 'parc': 5, 'tech': True, 'suppr': 'Supprimer la tâche', 'enTete': False}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Cahier des charges court : donné en entier dans les consignes",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Long cahier des charges (35189 caractères) : sommaire complet + introduction + la partie utile à la tâche (Troupes), sans les parties sans rapport (Diplomatie, Sons), 4351 caractères au total",
+   "detail": "## Cahier des charges (GDD)\n\n### Sommaire\n- Onslaught\n  - Économie\n  - Troupes\n  - Diplomatie\n  - Cartes\n  - Interface\n  - Sons\n\n### Parties utiles à ta tâche\n\n# Onslaught\nIntroduction du jeu de stratégie. REPERE_INTRO\n\n## Troupes\nREPERE_TROUPES Texte sur les archers et l’infanterie et ses règles. T"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Fichier du cahier des charges indiqué : les agents reçoivent son chemin dans le dépôt du jeu",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Fiche du jeu : un chemin qui sort du dépôt est refusé, « Docs/GDD.md » est enregistré",
+   "detail": "Fichier du cahier des charges : indiquez un chemin dans le dépôt, par exemple Docs/GDD.md (pas une adresse web ni un chemin du PC)."
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Import du cahier des charges depuis le dépôt du jeu (1130 Ko, lu par le blob) : confirmation avant de remplacer le texte, contenu identique",
+   "detail": "('Remplacer le cahier des charges ?', 1126064, 1157808)"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "L’import n’utilise que la clé de lecture des jeux (jamais la clé d’écriture)",
+   "detail": "[('GET', '/repos/Shogunric/jeu-test/contents/Docs/GDD.md', 'test-cle-lecture-0123456789abcdef'), ('GET', '/repos/Shogunric/jeu-test/git/blobs/a2e73c679b71f52f6ae5059c1cc76fcb3b141f1c', 'test-cle-lecture-0123456789abcdef')]"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N2",
+   "test": "Même avec un cahier des charges de 1157808 caractères, les consignes restent courtes (11064 caractères)",
+   "detail": "11064"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N3",
+   "test": "Consignes : règle « réutiliser, sinon adapter, sinon créer » et compte rendu de ce qui a été réutilisé",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N3",
+   "test": "Consignes : l’asset utile (Archer franc) avec son dossier sur le PC ; l’asset obsolète est exclu",
+   "detail": "## Bibliothèque du studio : réutiliser, sinon adapter, sinon créer\nAvant de créer un personnage, un bâtiment, une ville, un véhicule, une arme, une animation, un son ou un composant, regarde ce qui existe déjà :\n1. Réutiliser tel quel si un élément convient.\n2. Sinon adapter un élément existant (en garder la référence : nom et version).\n3. Sinon seulement, créer du neuf.\nDans ton rapport, indique "
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N3",
+   "test": "Consignes : les images lourdes ne vont jamais dans Git",
+   "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N4",
+   "test": "Quota Codex épuisé : la mission pas encore commencée passe à un agent de secours compétent ; la mission en cours n’est pas touchée",
+   "detail": "({'m1': 'ag-secours', 'm2': 'ag-codex', 'a3': 'ag-relecteur', 'resp': 'ag-secours', 'SEC': 'ag-secours'}, 'Quota de Codex enregistré · 3 missions confiées à un agent de secours · 1 mission sans agent de secours disponible · 1 mission déjà en cours laissée telle quelle')"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N4",
+   "test": "« Annuler » remet la mission à son agent et le quota comme avant",
+   "detail": "{'m1': 'ag-codex', 'quota': ''}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N4",
+   "test": "Quota ChatGPT épuisé : l’audit passe à un autre agent, jamais au producteur",
+   "detail": "({'m1': 'ag-codex', 'm2': 'ag-codex', 'a3': 'ag-relecteur', 'p3': 'ag-directeur'}, 'ag-secours')"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "Sans recette, la validation est refusée (message clair) et la tâche reste en Validation",
+   "detail": "{'points': ['J’ai relu le résultat : il est conforme à la demande'], 'refus': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'valider': False, 'etape': 'validation', 'pointsPR': 4, 'vAvant': True, 'vApres': False, 'vTentative': 2, 'wIncomplete': False, 'wComplete': True, 'videOk': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "Points demandés : une seule case pour un travail sans pull request, la liste des Réglages (4 points) avec une pull request",
+   "detail": "{'points': ['J’ai relu le résultat : il est conforme à la demande'], 'refus': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'valider': False, 'etape': 'validation', 'pointsPR': 4, 'vAvant': True, 'vApres': False, 'vTentative': 2, 'wIncomplete': False, 'wComplete': True, 'videOk': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "Une recette ne vaut que pour le travail vu : après une correction (tentative 2), elle n’est plus valable ; une recette incomplète ne compte pas ; liste vide = pas de recette",
+   "detail": "{'points': ['J’ai relu le résultat : il est conforme à la demande'], 'refus': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'valider': False, 'etape': 'validation', 'pointsPR': 4, 'vAvant': True, 'vApres': False, 'vTentative': 2, 'wIncomplete': False, 'wComplete': True, 'videOk': True}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "Interface : « Valider » ouvre la recette ; sans case cochée c’est refusé ; cochée, la tâche est terminée et la recette est gardée (qui, quand, tentative, remarque)",
+   "detail": "{'e': 'termine', 'r': {'date': 1797605748429, 'par': 'Moi', 'mission': 'mxt41rr33l5l3k4', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "La recette est écrite dans le fichier de la tâche sur GitHub",
+   "detail": "{'date': 1797605748429, 'par': 'Moi', 'mission': 'mxt41rr33l5l3k4', 'tentative': 1, 'commit': '', 'points': ['J’ai relu le résultat : il est conforme à la demande'], 'note': 'Testé sur la scène Village'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N5",
+   "test": "Réglages : la liste de la recette (lignes vides ignorées) et le dossier des images sont enregistrés",
+   "detail": "{'r': ['Ouvre sans erreur', 'La fonction marche'], 'd': 'D:\\\\StudioIA\\\\Images'}"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "« Tester sur PC / téléphone » sont des tests en jeu pour vous ; « Corriger les bugs » reste aux agents",
+   "detail": "['Test en jeu (vous)', 'Test en jeu (vous)', 'Tests', 'Code']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "Un test en jeu n’est jamais confié à un agent, même par l’attribution automatique",
+   "detail": "{'deviner': ['Test en jeu (vous)', 'Test en jeu (vous)', 'Tests', 'Code'], 'choisir': None, 'missions': 0, 'attente': '', 'refusDep': 'Cette tâche attend : « T6 avant ».', 'refusRecette': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'points': 4, 'modele': 18, 'modeleTest': 'Test en jeu dans Unity (vous)', 'distribDep'"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "Il attend ses dépendances, puis se termine par votre recette (liste complète)",
+   "detail": "{'deviner': ['Test en jeu (vous)', 'Test en jeu (vous)', 'Tests', 'Code'], 'choisir': None, 'missions': 0, 'attente': '', 'refusDep': 'Cette tâche attend : « T6 avant ».', 'refusRecette': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'points': 4, 'modele': 18, 'modeleTest': 'Test en jeu dans Unity (vous)', 'distribDep'"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "Modèle « Standard StudioIA » : 18 tâches dont « Test en jeu dans Unity (vous) », avant « Builds et publication »",
+   "detail": "{'deviner': ['Test en jeu (vous)', 'Test en jeu (vous)', 'Tests', 'Code'], 'choisir': None, 'missions': 0, 'attente': '', 'refusDep': 'Cette tâche attend : « T6 avant ».', 'refusRecette': 'Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.', 'points': 4, 'modele': 18, 'modeleTest': 'Test en jeu dans Unity (vous)', 'distribDep'"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "Interface : la fiche dit « À vous de jouer », « J’ai testé : terminer » ouvre la recette puis termine la tâche",
+   "detail": "('J’ai testé : terminer', 'termine')"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N6",
+   "test": "La compétence « Test en jeu (vous) » n’est pas proposée pour les agents",
+   "detail": "['Coordination', 'Game design', 'Code', 'Intégration Unity', 'Graphismes 3D', 'Animation', 'Son', 'Interface', 'Tests', 'Écriture']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Scan : une fiche par dossier d’images (dossier .git ignoré, fichiers texte ignorés), empreinte sha256 exacte, dimensions lues",
+   "detail": "[{'c': 'Batiments', 'n': 'Batiments', 'cat': 'Bâtiments', 'f': [['Muraille.png', '4c11072252070b6fb652c8e0e4f175a0f5be33e35c6ddde1714bf51318796b68', 64, 96, False]], 'media': 'medias/mxt41uzs5h6x6s0.jpg'}, {'c': 'Img/Francs/ARCH/CARDS', 'n': 'ARCH · CARDS', 'cat': 'Personnages', 'f': [['T1.png', '7de25b1c3c365a34e33fd9ca67aaeab0a716b709b50327a71ac1606cbabea121', 64, 96, False], ['T2.png', '038134b"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Scan : une petite miniature par fiche dans medias/ ; les images d’origine ne sont pas envoyées",
+   "detail": "(['medias/mxt41uzs5h6x6s0.jpg', 'medias/mxt41v0e3m625h2.jpg', 'medias/mxt41v0p5i1s5s3.jpg'], ['/repos/Shogunric/studio-pilotage/contents/medias/mxt41uzs5h6x6s0.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt41v0e3m625h2.jpg', '/repos/Shogunric/studio-pilotage/contents/medias/mxt41v0p5i1s5s3.jpg'])"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Scan : compte rendu (dossiers lus, fiches créées) et rappel que les images restent sur le PC",
+   "detail": "Dossier choisi : Bibliotheque · réglage : D:\\StudioIA\\Bibliotheque3 dossiers lus (4 images)3 fiches créées1 élément introuvable3 miniatures ajoutéesRien n’a été copié dans GitHub à part les fiches, les empreintes et les petites miniatures : vos images restent sur le PC."
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Deuxième scan : fichier modifié repéré (nouvelle empreinte), fichier ou dossier disparu marqué « introuvable », fichier ajouté ; aucune fiche en double ni nouvelle miniature",
+   "detail": "({'cards': [['T1.png', '523760530be9de230ee90ed67c9ec13d79b1ba76497e874c25635eac09d22802', False], ['T3.png', 'd1d4f76534628ba2a3c4432f1074a857fe46b9d9773a262773cedc96b5be25cb', False], ['T2.png', '038134bd5703a421039399c1324f76f7466447c56f031cfe2d5e33067698ec16', True]], 'bat': [True], 'n': 3}, 'Dossier choisi : Bibliotheque · réglage : D:\\\\StudioIA\\\\Bibliotheque2 dossiers lus (3 images)1 fiche m"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "« Annuler » juste après un scan remet les fiches comme avant ce scan",
+   "detail": "['T1.png:false', 'T2.png:false']"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Bibliothèque : le dossier du PC et le nombre d’images apparaissent sur les fiches",
+   "detail": "('D:\\\\StudioIA\\\\Bibliotheque', 'ACri de guerreAudiov1.0Validé1 projetBBatimentsBâtimentsEn préparation1 image sur le PCBatimentsIARCH · ICONSInterfaceEn préparation1 image sur le PCImg/Francs/ARCH/ICONSPARCH · CARDSPersonnagesEn préparation2 images sur le PCImg/Francs/ARCH/CARDSPArcher francPersonnagesv1.0Validé1 projet · 0 image sur le PC · 1 introuvablePersonnages/ArcherVVieux charVéhiculesv1.0O"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N7",
+   "test": "Les consignes donnent le chemin complet des images sur le PC (réglage + dossier de la fiche)",
+   "detail": "## Bibliothèque du studio : réutiliser, sinon adapter, sinon créer\nAvant de créer un personnage, un bâtiment, une ville, un véhicule, une arme, une animation, un son ou un composant, regarde ce qui existe déjà :\n1. Réutiliser tel quel si un élément convient.\n2. Sinon adapter un élément existant (en garder la référence : nom et version).\n3. Sinon seulement, créer du neuf.\nDans ton rapport, indique "
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N8",
+   "test": "Protocole v4 écrit dans le dépôt : recette, « Test en jeu (vous) », gddFichier, images hors de Git, agent de secours",
+   "detail": "# Studio de jeux — protocole v4 pour les agents et l'orchestrateur\n\nCe dépôt (privé) contient les données de l'appli « D"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N8",
+   "test": "Données : les nouveaux champs sont vérifiés (empreinte invalide vidée, chemins Windows convertis) et les champs inconnus conservés ; anciens fichiers sans ces champs acceptés",
+   "detail": "{'r': {'inconnu': 1, 'date': 5, 'par': 'Moi', 'mission': '', 'tentative': 2, 'commit': '', 'points': ['a'], 'note': ''}, 'libre': 7, 'ch': 'Img/A', 'f': [{'nom': 'a.png', 'octets': 3, 'empreinte': '', 'l': 0, 'h': 0, 'manquant': False}, {'extra': 1, 'nom': 'b.png', 'octets': 0, 'empreinte': 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'l': 0, 'h': 0, 'manquant': False}], 'g'"
+  },
+  {
+   "statut": "PASS",
+   "defaut": "N8",
+   "test": "Aucune erreur JavaScript pendant tous les tests",
+   "detail": "[]"
+  }
+ ]
+}

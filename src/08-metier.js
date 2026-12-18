@@ -114,9 +114,12 @@ function peutAller(t,e){
   if(e==='audit'){const p=prodCourante(t);return p&&p.resultat==='PASS'&&['rapport','validee'].includes(p.statut)?'':'Il manque le rapport PASS du producteur : confiez d’abord la tâche à un agent et enregistrez son rapport.'}
   if(e==='validation')return auditValide(t)?'':'Il manque un audit indépendant PASS de la tentative actuelle (même exécution, même commit, par un autre agent que le producteur).';
   if(e==='termine'){
+    /* une tâche « Test en jeu (vous) » sans mission : c'est vous qui testez, votre recette suffit */
+    if(estTestVous(t)&&!prodCourante(t)){const d=depsBloquantes(t);if(d.length)return 'Cette tâche attend : '+texteDeps(d)+'.';return recetteValide(t)?'':MSG_RECETTE}
     if(t.etape!=='validation')return 'Une tâche ne peut être terminée qu’après l’audit PASS, depuis « Validation », par votre validation.';
     if(!auditValide(t))return 'L’audit n’est plus valable : le travail a changé depuis. Un nouvel audit est nécessaire.';
-    return clotureBloquee(t);
+    const c=clotureBloquee(t);if(c)return c;
+    return recetteValide(t)?'':MSG_RECETTE;
   }
   return '';
 }
@@ -132,7 +135,7 @@ function changerEtapeTache(t,e,ordre,silencieux){
   const L=lot(),anc=t.etape;L.garder('taches',t);if(ordre!=null)t.ordre=ordre;
   if(anc===e){marquer('taches',t.id);rendre();return true}
   t.etape=e;
-  if(e==='backlog'||e==='production'){if(t.qualite.resultat){t.qualite=nQ(null)}}
+  if(e==='backlog'||e==='production'){if(t.qualite.resultat){t.qualite=nQ(null)}t.recette=null}
   if(e==='termine'){noter(t,'Validée et terminée par '+monNom());for(const m of missionsDe(t.id))if(FERMABLES.includes(m.statut)){L.garder('missions',m);m.statut='validee';m.verrou=null;msgMission(m,'a','Mission validée (tâche terminée)');marquer('missions',m.id)}}
   else noter(t,'Déplacée vers « '+nomDe(ET,e)+' »');
   marquer('taches',t.id);
@@ -148,6 +151,7 @@ function choisirAgent(t,type,exclure){
     const g=all.find(a=>a.id===gd);if(g)return g;
     c=all.filter(a=>a.competences.includes('Tests')||a.competences.includes('Coordination')||(t.competence&&a.competences.includes(t.competence)));
   }else{
+    if(estTestVous(t))return null;
     c=all.filter(a=>t.competence?a.competences.includes(t.competence):a.id!==gd);
     if(!t.competence&&!c.length)c=all;
   }
@@ -166,7 +170,7 @@ function creerMission(t,a,mode,type){
 }
 function attribuer(t,aid,mode,type,L){
   const a=vivant('agents',aid);if(!a)return 'Choisissez un agent.';
-  if(!autorise(a,t.jeu))return 'Ce jeu n’est pas dans le périmètre de '+a.nom+' (page Agents → '+a.nom+' → Périmètre).';
+  if(!autorise(a,t.jeu))return 'Ce jeu n’est pas dans le périmètre de '+a.nom+' (page Le plateau → '+a.nom+' → Périmètre).';
   if(type==='audit'){
     const p=prodCourante(t);
     if(t.etape!=='audit'&&peutAller(t,'audit'))return peutAller(t,'audit');
@@ -186,9 +190,10 @@ function lancerAudit(t,mode,L){
   return attribuer(t,a.id,mode,'audit',L);
 }
 function attributionAuto(liste){
-  const L=lot();let n=0,att=0,dep=0;
+  const L=lot();let n=0,att=0,dep=0,vous=0;
   for(const t of liste){
     const p=prodCourante(t);if(p&&ACTIVES.includes(p.statut))continue;
+    if(estTestVous(t)){vous++;continue}
     L.garder('taches',t);
     if(depsBloquantes(t).length){if(t.attente&&t.attente!=='audit'){t.attente='';marquer('taches',t.id)}dep++;continue}
     const a=choisirAgent(t,'production');
@@ -196,8 +201,8 @@ function attributionAuto(liste){
     const m=attribuer(t,a.id,'auto','production',L);if(typeof m!=='string')n++;
   }
   rendre(true);majTiroir(true);
-  if(!n&&!att&&!dep){toast('Rien à attribuer.');return}
-  toast((n?pl(n,'mission créée','missions créées'):'Aucune mission créée')+(dep?' · '+dep+' attend'+(dep>1?'ent':'')+' d’autres tâches':'')+(att?' · '+att+' sans agent compétent (voir Mes validations)':''),n?()=>L.annuler():null);
+  if(!n&&!att&&!dep){toast(vous?pl(vous,'test en jeu vous est réservé','tests en jeu vous sont réservés')+' : rien à confier aux agents.':'Rien à attribuer.');return}
+  toast((n?pl(n,'mission créée','missions créées'):'Aucune mission créée')+(dep?' · '+dep+' attend'+(dep>1?'ent':'')+' d’autres tâches':'')+(att?' · '+att+' sans agent compétent (voir À décider)':'')+(vous?' · '+pl(vous,'test en jeu pour vous','tests en jeu pour vous'):''),n?()=>L.annuler():null);
 }
 function consignes(m){
   const t=vivant('taches',m.tache)||DB.taches.get(m.tache),j=DB.jeux.get(m.jeu),a=DB.agents.get(m.agent),acts=a?a.perimetre.actions:[];
@@ -214,7 +219,8 @@ function consignes(m){
   if(m.instructions.trim())L.push('','## Instructions',m.instructions.trim());
   const corr=m.messages.filter(x=>x.de==='moi'&&x.type==='instruction');if(corr.length)L.push('','## Corrections et précisions demandées',...corr.map(x=>'- '+x.texte));
   if(j&&j.decisions.length)L.push('','## Décisions validées (à respecter)',...j.decisions.map(d=>'- '+d.texte));
-  if(j&&j.gdd.trim())L.push('','## Cahier des charges (extrait)',j.gdd.trim().slice(0,4000)+(j.gdd.trim().length>4000?'\n[…]':''));
+  if(j)L.push(...blocGdd(j,t,m));
+  L.push(...blocBiblio(t,j,m));
   L.push('','## Rapport attendu','Termine ta réponse par ce rapport :','RÉSULTAT : PASS, FAIL ou BLOCKED',m.type==='audit'?'CE QUI A ÉTÉ VÉRIFIÉ : …':'CE QUI A ÉTÉ FAIT : …','COMMITS / PULL REQUEST : …','PROBLÈMES OU QUESTIONS : …');
   return L.join('\n');
 }

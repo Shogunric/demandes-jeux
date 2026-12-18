@@ -134,7 +134,7 @@ function majSync(){
   if(!CFG||CFG.local){t='Enregistré sur cet appareil seulement';c=''}
   else if(SY.st==='run'){t='Synchronisation…';c='run'}
   else if(SY.st==='err'){t=SY.msg||MSG.http;c='err'}
-  else if(SY.at){t='Synchronisé à '+hm(new Date(SY.at))+(META.dirty.size||META.del.size?' · envoi en attente':'');c='ok'}
+  else if(SY.at){const d=Math.round((Date.now()-SY.at)/60000);t='Synchronisé · '+(d<1?'à l’instant':d<60?'il y a '+d+' min':'à '+hm(new Date(SY.at)))+(META.dirty.size||META.del.size?' · envoi en attente':'');c='ok'}
   else{t='GitHub : '+CFG.owner+'/'+CFG.repo;c=''}
   $$('[data-sync]').forEach(e=>{e.textContent=t;e.className='syncst '+c});
 }

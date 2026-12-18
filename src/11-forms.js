@@ -7,6 +7,7 @@ function formJeu(j,nouveau){
   <div class="two"><div class="frow"><label for="f-dem">Demandé par</label><input id="f-dem" list="l-pers" value="${esc(j.demandeur!=null?j.demandeur:monNom())}" autocomplete="off"></div><div class="frow"><label for="f-genre">Genre</label><input id="f-genre" list="l-genres" value="${esc(j.genre||'')}" autocomplete="off"></div>
   <div class="frow"><label for="f-plat">Plateforme</label><select id="f-plat">${optsTxt(PLATS,j.plateforme||'','Pas encore choisie')}</select></div><div class="frow"><label for="f-pri">Priorité</label><select id="f-pri">${optsDe(PRI,j.priorite||'normale')}</select></div>
   <div class="frow"><label for="f-ech">Date souhaitée</label><input id="f-ech" type="date" value="${esc(j.echeance||'')}"></div><div class="frow"><label for="f-depot">Dépôt GitHub du jeu (optionnel)</label><input id="f-depot" value="${esc(j.depot||'')}" placeholder="${esc(ghOwnerGuess()||'Shogunric')}/nom-du-jeu" autocomplete="off" spellcheck="false"></div></div>
+  <div class="frow"><label for="f-gddf">Fichier du cahier des charges dans le dépôt (optionnel)</label><input id="f-gddf" value="${esc(j.gddFichier||'')}" placeholder="Ex. : ONSLAUGHT_GDD_v4_12_unifie.md ou Docs/GDD.md" autocomplete="off" spellcheck="false" class="mono"><p class="hint m0">Les agents liront ce fichier complet dans le dépôt ; l’onglet « Cahier des charges » peut l’importer pour en donner le sommaire et les parties utiles.</p></div>
   <fieldset><legend class="small" style="font-weight:500">Couleur</legend><div class="seg">${Object.keys(COUL).map(k=>`<label><input type="radio" name="f-coul" value="${k}"${(j.couleur||'sauge')===k?' checked':''}><span><span class="dot" style="--c:${COUL[k]}"></span>${NCOUL[k]}</span></label>`).join('')}</div></fieldset>
   ${nouveau?'':`<div class="frow"><label for="f-sec">Sections (une par ligne, ex. Gameplay, Graphismes, Son)</label><textarea id="f-sec" rows="3" style="min-height:5rem">${esc(A(j.sections).join('\n'))}</textarea></div>`}`;
 }
@@ -14,7 +15,10 @@ function lireJeu(){
   const nom=val('f-nom');if(!nom)return 'Indiquez le nom du jeu.';
   let dep=val('f-depot').replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/,'').replace(/\/+$/,'');
   if(dep&&!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(dep))return 'Dépôt GitHub : écrivez « propriétaire/nom-du-dépôt », par exemple Shogunric/DriftLAND.';
-  const o={nom,description:val('f-desc'),demandeur:val('f-dem'),genre:val('f-genre'),plateforme:val('f-plat'),priorite:val('f-pri'),echeance:val('f-ech'),depot:dep,couleur:radio('f-coul')||'sauge'};
+  const gf=val('f-gddf').replace(/\\/g,'/').replace(/^\/+/,'');
+  if(gf&&(/(^|\/)\.\.(\/|$)/.test(gf)||/^[a-z]+:/i.test(gf)))return 'Fichier du cahier des charges : indiquez un chemin dans le dépôt, par exemple Docs/GDD.md (pas une adresse web ni un chemin du PC).';
+  if(gf&&!dep)return 'Pour utiliser un fichier de cahier des charges, indiquez aussi le dépôt GitHub du jeu.';
+  const o={nom,description:val('f-desc'),demandeur:val('f-dem'),genre:val('f-genre'),plateforme:val('f-plat'),priorite:val('f-pri'),echeance:val('f-ech'),depot:dep,gddFichier:gf,couleur:radio('f-coul')||'sauge'};
   if(document.getElementById('f-sec'))o.sections=val('f-sec').split('\n').map(s=>s.trim()).filter(Boolean);
   if(document.getElementById('f-modele'))o.modele=val('f-modele');
   return o;
@@ -52,7 +56,7 @@ function formAgent(a){
   const js=jeuxTries(),tous=a.perimetre.jeux.includes('*');
   return `<div class="two"><div class="frow"><label for="a-nom">Nom</label><input id="a-nom" value="${esc(a.nom)}" maxlength="60" autocomplete="off"></div><div class="frow"><label for="a-type">Moteur</label><select id="a-type">${optsDe(TYPES,a.type)}</select></div>
   <div class="frow"><label for="a-role">Rôle</label><input id="a-role" list="l-roles" value="${esc(a.role)}" autocomplete="off"></div><div class="frow"><label for="a-gh">Compte GitHub de l’agent</label><input id="a-gh" value="${esc(a.compteGithub)}" placeholder="ex. mon-bot-codex" autocomplete="off" spellcheck="false"></div></div>
-  <fieldset><legend class="small" style="font-weight:700">Compétences</legend><div class="checks">${COMPS.map(c=>`<label class="chk"><input type="checkbox" name="a-comp" value="${esc(c)}"${a.competences.includes(c)?' checked':''}>${esc(c)}</label>`).join('')}</div></fieldset>
+  <fieldset><legend class="small" style="font-weight:700">Compétences</legend><div class="checks">${COMPS_AGENT.map(c=>`<label class="chk"><input type="checkbox" name="a-comp" value="${esc(c)}"${a.competences.includes(c)?' checked':''}>${esc(c)}</label>`).join('')}</div></fieldset>
   <label class="chk"><input type="checkbox" id="a-dispo"${a.disponible?' checked':''}>Disponible pour de nouvelles missions</label>
   <div class="two"><div class="frow"><label for="a-quota">Indisponible jusqu’au</label><input id="a-quota" type="date" value="${esc(a.quotaJusqua)}"></div><div class="frow"><label for="a-qnote">Raison</label><input id="a-qnote" value="${esc(a.quotaNote)}" placeholder="Ex. : en pause" autocomplete="off"></div></div>
   <fieldset><legend class="small" style="font-weight:700">Périmètre : jeux autorisés</legend><label class="chk"><input type="checkbox" id="a-tous"${tous?' checked':''}>Tous les jeux, y compris les futurs</label><div class="checks">${js.map(j=>`<label class="chk"><input type="checkbox" name="a-jeu" value="${esc(j.id)}"${!tous&&a.perimetre.jeux.includes(j.id)?' checked':''}>${esc(j.nom)}</label>`).join('')}</div></fieldset>
@@ -69,8 +73,9 @@ function editerAgent(a,nouveau){
     const tous=$('#a-tous').checked,jeux=tous?['*']:$$('#mbody input[name=a-jeu]:checked').map(x=>x.value);
     const o=nAgent({...a,id,nom,type:val('a-type'),role:val('a-role'),compteGithub:val('a-gh'),competences:$$('#mbody input[name=a-comp]:checked').map(x=>x.value),disponible:$('#a-dispo').checked,quotaJusqua:val('a-quota'),quotaNote:val('a-qnote'),perimetre:{jeux,actions:$$('#mbody input[name=a-act]:checked').map(x=>x.value),dossiers:val('a-dos').split('\n')},consignes:val('a-cons'),cree:a.cree||Date.now(),fil:a.fil},id);
     noter(o,nouveau?'Agent créé':'Réglages de l’agent modifiés');DB.agents.set(id,o);marquer('agents',id);
+    const sec=av0&&dispo(av0)&&!dispo(o)?secoursQuota([o],o.quotaJusqua&&o.quotaJusqua>=today()?'quota de '+o.nom+' épuisé jusqu’au '+fD(o.quotaJusqua):o.nom+' indisponible'):null;
     const gdAv=DB.studio.gameDirector;if($('#a-gd').checked&&gdAv!==id){DB.studio.gameDirector=id;marquer('studio')}else if(!$('#a-gd').checked&&gdAv===id){DB.studio.gameDirector='';marquer('studio')}
-    rendre(true);toast(nouveau?'Agent ajouté':'Agent modifié',()=>{if(av0)restaurer('agents',av0);else purger('agents',id);DB.studio=nStudio(st0);marquer('studio');rendre(true)});
+    rendre(true);toast((nouveau?'Agent ajouté':'Agent modifié')+(sec&&texteSecours(sec)?' · '+texteSecours(sec):''),()=>{if(sec)sec.L.annuler();if(av0)restaurer('agents',av0);else purger('agents',id);DB.studio=nStudio(st0);marquer('studio');rendre(true)});
   },nouveau?'Ajouter':'Enregistrer');
   if(!nouveau)$('#mfoot').insertAdjacentHTML('afterbegin',`<button class="btn ghost danger" type="button" data-act="agent-del" data-id="${esc(a.id)}" style="margin-right:auto">Supprimer</button>`);
 }
@@ -87,7 +92,12 @@ function agentsProposes(){
 }
 function editerQuota(mid){
   const q=DB.studio.quotas[mid],nom=nomDe(MOTEURS,mid);
-  modal('Quota de '+nom,`<p class="hint m0">Tous les agents qui utilisent ${esc(nom)} seront indisponibles jusqu’à cette date (incluse).</p><div class="frow"><label for="q-d">Quota épuisé jusqu’au</label><input id="q-d" type="date" value="${esc(q.jusqua)}"></div><div class="frow"><label for="q-n">Note</label><input id="q-n" value="${esc(q.note)}" placeholder="Ex. : limite hebdomadaire atteinte" autocomplete="off"></div><button class="btn sm ghost" type="button" data-act="q-vider">Le quota est de nouveau disponible</button>`,()=>{q.jusqua=okd(val('q-d'))?val('q-d'):'';q.note=val('q-n');marquer('studio');rendre(true);toast('Quota de '+nom+' enregistré')});
+  modal('Quota de '+nom,`<p class="hint m0">Tous les agents qui utilisent ${esc(nom)} seront indisponibles jusqu’à cette date (incluse).</p><div class="frow"><label for="q-d">Quota épuisé jusqu’au</label><input id="q-d" type="date" value="${esc(q.jusqua)}"></div><div class="frow"><label for="q-n">Note</label><input id="q-n" value="${esc(q.note)}" placeholder="Ex. : limite hebdomadaire atteinte" autocomplete="off"></div><button class="btn sm ghost" type="button" data-act="q-vider">Le quota est de nouveau disponible</button>`,()=>{const avant=!!(q.jusqua&&q.jusqua>=today()),st0=clone(DB.studio);q.jusqua=okd(val('q-d'))?val('q-d'):'';q.note=val('q-n');marquer('studio');
+    const ep=!!(q.jusqua&&q.jusqua>=today());let r=null;
+    if(ep&&!avant)r=secoursQuota(vivants('agents').filter(a=>a.type===mid),'quota '+nom+' épuisé jusqu’au '+fD(q.jusqua));
+    rendre(true);majTiroir(true);
+    toast('Quota de '+nom+' enregistré'+(r&&texteSecours(r)?' · '+texteSecours(r):''),()=>{if(r)r.L.annuler();DB.studio=nStudio(st0);marquer('studio');rendre(true)});
+  });
 }
 function editerJalon(j,x){
   const n=!x;x=x||{id:uid(),nom:'',date:'',fait:false,depend:''};
@@ -140,7 +150,7 @@ function editerAsset(s,pre){
   if(!n)$('#mfoot').insertAdjacentHTML('afterbegin',`<button class="btn ghost danger" type="button" data-act="asset-del" data-id="${esc(s.id)}" style="margin-right:auto">Supprimer</button>`);
   if(s.media)lireMedia(s.media).then(u=>{const z=$('#as-img');if(z&&u&&z.dataset.media===s.media){z.style.backgroundImage='url("'+u+'")';z.classList.add('img');z.innerHTML=''}else if(z&&!u)z.innerHTML='<span>Capture indisponible hors connexion</span>'}).catch(()=>{});
 }
-function reduireImage(file){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);ko()};im.src=u})}
+function reduireImage(file,max){max=max||1024;return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);ko()};im.src=u})}
 /* ---------- corbeille, sauvegarde, recherche ---------- */
 function corbeille(){
   const L=[];for(const c of COLS)for(const o of DB[c].values())if(o.supprime)L.push({c,o});L.sort((a,b)=>b.o.supprime-a.o.supprime);

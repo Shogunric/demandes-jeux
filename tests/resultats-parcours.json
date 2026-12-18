@@ -1,8 +1,8 @@
 {
  "version": "1.4.1",
- "date": "2026-12-16 10:31",
+ "date": "2026-12-18 15:56",
  "totaux": {
-  "PASS": 41,
+  "PASS": 42,
   "FAIL": 0,
   "BLOCKED": 0
  },
@@ -10,7 +10,7 @@
   {
    "statut": "PASS",
    "defaut": "R",
-   "test": "protocole v3 écrit dans le dépôt",
+   "test": "protocole v4 écrit dans le dépôt (v3 jusqu’en 1.4.3)",
    "detail": ""
   },
   {
@@ -22,8 +22,8 @@
   {
    "statut": "PASS",
    "defaut": "R",
-   "test": "modèle : 17 tâches créées",
-   "detail": "17"
+   "test": "modèle : 18 tâches créées (17 + « Test en jeu dans Unity (vous) » depuis 1.5.0)",
+   "detail": "18"
   },
   {
    "statut": "PASS",
@@ -101,7 +101,7 @@
    "statut": "PASS",
    "defaut": "R",
    "test": "contrôle de la PR : fichier hors périmètre et mauvais auteur détectés",
-   "detail": "Problèmes détectés (16 déc., 10:30) : 2 fichiers vérifiés sur 2, commit c0ffee000000, branche mission/abc-test → main, a"
+   "detail": "Problèmes détectés (18 déc., 15:56) : 2 fichiers vérifiés sur 2, commit c0ffee000000, branche mission/abc-test → main, a"
   },
   {
    "statut": "PASS",
@@ -113,19 +113,25 @@
    "statut": "PASS",
    "defaut": "R",
    "test": "contrôle de la PR corrigée : conforme",
-   "detail": "Contrôle réussi (16 déc., 10:30) : 1 fichier vérifié sur 1, commit c0ffee000000, branche mission/abc-test → main, auteur codex-bot."
+   "detail": "Contrôle réussi (18 déc., 15:56) : 1 fichier vérifié sur 1, commit c0ffee000000, branche mission/abc-test → main, auteur codex-bot."
   },
   {
    "statut": "PASS",
    "defaut": "R",
    "test": "nouveau rapport du producteur : un nouvel audit vise le nouveau commit",
-   "detail": "[('a_faire', {'mission': 'mxpxjr2c29475p1', 'tentative': 3, 'run': 'manuel-mxpxk29k3j0z3h4', 'commit': 'c0ffee0000000000000000000000000000000002', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/abc-test'})]"
+   "detail": "[('a_faire', {'mission': 'mxt426jm636r0i6', 'tentative': 3, 'run': 'manuel-mxt42hrt541l2m7', 'commit': 'c0ffee0000000000000000000000000000000002', 'pr': 'https://github.com/Shogunric/jeu-test/pull/7', 'branche': 'mission/abc-test'})]"
   },
   {
    "statut": "PASS",
    "defaut": "R",
-   "test": "Mes validations : tâche prête à valider",
+   "test": "À décider : tâche prête à valider",
    "detail": ""
+  },
+  {
+   "statut": "PASS",
+   "defaut": "R",
+   "test": "recette : refusée tant que tous les points ne sont pas cochés (4 points)",
+   "detail": "('Cochez tous les points : 4 points ne sont pas vérifiés. Sinon, renvoyez la tâche en production.', 1, 4)"
   },
   {
    "statut": "PASS",

@@ -1,6 +1,6 @@
 {
  "version": "1.4.2",
- "date": "2026-12-16 10:31",
+ "date": "2026-12-18 15:54",
  "totaux": {
   "PASS": 37,
   "FAIL": 0,
@@ -10,7 +10,7 @@
   {
    "statut": "PASS",
    "defaut": 7,
-   "test": "Version 1.4.3, protocole toujours v3",
+   "test": "Version 1.5.0, protocole v4 (v3 en 1.4.2 ; v4 en 1.5.0, compatible)",
    "detail": ""
   },
   {
@@ -197,12 +197,12 @@
    "statut": "PASS",
    "defaut": 7,
    "test": "Toutes les missions écrites dans le dépôt ont un statut du protocole v3",
-   "detail": "{'validee', 'obsolete', 'rapport', 'prete', 'a_faire', 'refusee'}"
+   "detail": "{'prete', 'obsolete', 'validee', 'refusee', 'a_faire', 'rapport'}"
   },
   {
    "statut": "PASS",
    "defaut": 7,
-   "test": "Le texte du protocole v3 est inchangé (hors numéro de version de l’appli)",
+   "test": "Le protocole garde les règles de la v3 (vérification des PR, cible des audits)",
    "detail": ""
   },
   {

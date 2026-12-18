@@ -1,6 +1,6 @@
 /* ================= interface : petits outils ================= */
 let tToast=null,undoFn=null;
-function toast(msg,undo){$('#tmsg').textContent=msg;undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').hidden=false;clearTimeout(tToast);tToast=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},7000)}
+function toast(msg,undo){$('#tmsg').textContent=msg;undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').hidden=false;clearTimeout(tToast);tToast=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},undo?7000:4500)}
 let mOk=null,mLast=null;
 function modal(titre,html,ok,okLabel,danger){
   mLast=document.activeElement;$('#mtitle').textContent=titre;$('#mbody').innerHTML=html+'<p class="err" id="m-err"></p>';
@@ -23,5 +23,5 @@ function md(s){
     else if(!l.trim())fin();else{fin();h+='<p>'+inl(l)+'</p>'}}
   fin();return h||'<p class="mu">Rien d’écrit pour l’instant.</p>';
 }
-const deviner=t=>/test|bug/i.test(t)?'Tests':/prototype|intégr|code|dépôt|build|git/i.test(t)?'Code':/cahier|design|croquis|maquette|graphisme|son/i.test(t)?'Game design':'Coordination';
+const deviner=t=>/^\s*tester\b|test en jeu/i.test(t)?COMP_VOUS:/test|bug/i.test(t)?'Tests':/prototype|intégr|code|dépôt|build|git/i.test(t)?'Code':/cahier|design|croquis|maquette|graphisme|son/i.test(t)?'Game design':'Coordination';
 

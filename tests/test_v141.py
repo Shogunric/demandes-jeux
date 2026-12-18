@@ -8,7 +8,8 @@ ICI = os.path.dirname(os.path.abspath(__file__)); RACINE = os.path.dirname(ICI)
 sys.path.insert(0, ICI)
 from fakegh import FakeGH, CLE_ECRITURE, CLE_LECTURE, DONNEES, JEU
 from playwright.async_api import async_playwright
-VERSION = '1.4.3'   # version attendue de l'appli testée (seul endroit à changer à chaque version)
+VERSION = '1.5.0'   # version attendue de l'appli testée (seul endroit à changer à chaque version)
+PROTO = 4           # version attendue du protocole des agents
 
 RES = []
 def note(defaut, desc, ok, detail=''):
@@ -26,7 +27,7 @@ def serveur():
 
 # --- préparation commune (agents, jeu) exécutée dans la page ---
 PREP = r"""(async()=>{const D=DJT;
-  D.DB.studio.autoTaches=false;D.DB.studio.autoAudit=true;D.marquer('studio');
+  D.DB.studio.autoTaches=false;D.DB.studio.autoAudit=true;D.DB.studio.recette=[];D.marquer('studio');  // 1.5.0 : recette désactivée pour les scénarios 1.4.x (testée dans test_v150.py)
   const ag=o=>{const id='ag-'+o.nom.toLowerCase();D.DB.agents.set(id,D.nAgent(o,id));D.marquer('agents',id);return id};
   const GD=ag({nom:'Directeur',type:'claude',competences:['Coordination','Tests'],perimetre:{jeux:['*'],actions:['lire','gdd'],dossiers:[]}});
   const DEV=ag({nom:'Codex',type:'codex',competences:['Code'],compteGithub:'codex-bot',perimetre:{jeux:['*'],actions:['lire','ecrire','branche','pr'],dossiers:['Assets/Scripts']}});
@@ -72,7 +73,7 @@ async def main():
         await pg.wait_for_selector('#app:not([hidden])', timeout=30000)
         await ev("DJT.synchro()")
         proto = gh.files.get('LISEZMOI-AGENTS.md', b'').decode()
-        note(9, 'Protocole v3 écrit dans le dépôt des données', 'protocole v3' in proto and ('appli ' + VERSION) in proto, proto[:60])
+        note(9, 'Protocole v%d écrit dans le dépôt des données' % PROTO, ('protocole v%d' % PROTO) in proto and ('appli ' + VERSION) in proto, proto[:60])
         note(9, 'Numéro de version ' + VERSION, await ev("DJT.APPV") == VERSION)
         T = await ev(PREP)
 

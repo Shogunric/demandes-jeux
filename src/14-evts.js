@@ -62,7 +62,9 @@ async function action(a,el,e){
     case 'cal-suiv':CALM=new Date(CALM.getFullYear(),CALM.getMonth()+1,1);rendre(true);break;
     case 'cal-auj':{const d=new Date();CALM=new Date(d.getFullYear(),d.getMonth(),1);rendre(true);break}
     /* validations */
-    case 'val-ok':{const t=vivant('taches',el.dataset.id);if(t)validerTache(t);break}
+    case 'val-ok':{const t=vivant('taches',el.dataset.id);if(t)validerAvecRecette(t);break}
+    case 'scan-images':scannerImages();break;
+    case 'gdd-import':{const j=vivant('jeux',VID);if(j)importerGdd(j);break}
     case 'val-non':{const t=vivant('taches',el.dataset.id);if(!t)break;modal('Renvoyer en production',`<p class="m0">« ${esc(t.titre)} » repartira en production et le producteur recevra votre remarque.</p><div class="frow"><label for="vn-txt">Ce qu’il faut reprendre</label><textarea id="vn-txt" rows="3"></textarea></div>`,()=>{const x=val('vn-txt');if(!x)return 'Expliquez ce qu’il faut reprendre.';renvoyerProduction(t,x)},'Renvoyer');break}
     case 'val-audit':{const t=vivant('taches',el.dataset.id);if(!t)break;const L=lot(),m=lancerAudit(t,'auto',L);if(m&&typeof m!=='string'){rendre(true);majTiroir(true);toast('Audit confié à '+agentNom(m.agent),()=>L.annuler())}else{rendre(true);majTiroir(true);toast(typeof m==='string'?m:'Aucun autre agent disponible et autorisé pour auditer cette tâche.')}break}
     /* fiche tâche */
@@ -175,6 +177,8 @@ document.addEventListener('change',async e=>{
   if(t.id==='r-gd'){DB.studio.gameDirector=t.value;marquer('studio');rendre(true);return}
   if(t.id==='r-auto'){DB.studio.autoTaches=t.checked;marquer('studio');return}
   if(t.id==='r-audit'){DB.studio.autoAudit=t.checked;marquer('studio');return}
+  if(t.id==='r-dossier'){const v=t.value.trim().slice(0,260);if(v!==DB.studio.dossierImages){DB.studio.dossierImages=v;marquer('studio');toast(v?'Dossier des images enregistré : il sera donné aux agents.':'Dossier des images retiré')}return}
+  if(t.id==='r-recette'){const L=t.value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,20);if(L.join('\n')!==DB.studio.recette.join('\n')){DB.studio.recette=L;marquer('studio');rendre(true);toast(L.length?'Recette Unity : '+pl(L.length,'point à cocher','points à cocher')+' avant chaque validation':'Recette Unity désactivée : la validation ne demandera plus de cases à cocher')}return}
   if(t.id==='r-import'){const f=t.files&&t.files[0];t.value='';if(f)restaurerSauvegarde(f);return}
   if(t.id==='as-file'){const f=t.files&&t.files[0];if(!f)return;try{MEDIA_NEUF=await reduireImage(f);const z=$('#as-img');if(z){z.style.backgroundImage='url("'+MEDIA_NEUF+'")';z.classList.add('img');z.innerHTML='';z.removeAttribute('data-media')}}catch(x){toast('Image illisible.')}return}
   if(t.id==='n-jeu'){const j=DB.jeux.get(t.value);setDl('l-sections',j?j.sections:[]);return}
