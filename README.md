@@ -41,6 +41,13 @@ Adresse : https://shogunric.github.io/demandes-jeux/
 - `RAPPORT-1.4.1.md`, `RAPPORT-1.4.2.md`, `RAPPORT-1.4.3.md` : rapports des versions de consolidation et de stabilisation
 - `RAPPORT-1.5.0.md` : nouvelle identité et nouvelles fonctions (cahier des charges, bibliothèque, agent de secours, recette Unity, images du PC)
 
+## Version 1.5.2 : fusion humaine des pull requests
+
+- Les pull requests déjà fusionnées ne sont plus automatiquement imputées à leur auteur. La vérification complète du dépôt, des fichiers, de la branche et du commit livré reste obligatoire.
+- Si l'agent n'a pas le droit de fusionner, une attestation explicite est demandée : compte GitHub ayant fusionné, date, SHA livré et SHA de fusion. L'application relit GitHub au moment de la confirmation et conserve l'attestation pour cette mission, cette tentative et ces références exactes.
+- Si GitHub attribue la fusion à un compte configuré comme agent sans droit de fusion, ou si les preuves sont incomplètes, la validation reste refusée. Aucun droit n'est ajouté et aucune fusion n'est exécutée par l'application.
+- Test ciblé hors réseau : `node tests/test_fusion_humaine.js`. L'attestation ne remplace ni l'audit indépendant ni votre recette.
+
 ## Version 1.5.1 : mises à jour en un toucher
 
 - Quand une nouvelle version est publiée, elle se télécharge toute seule ; un bandeau « Nouvelle version prête » apparaît en haut de l’écran. « Mettre à jour » enregistre les données sur l’appareil puis recharge l’appli (mot de passe à retaper) ; « × » la garde pour la prochaine ouverture.

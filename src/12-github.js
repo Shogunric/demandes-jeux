@@ -52,7 +52,12 @@ async function fichiersPR(base,attendus){
 /* contrôle réel d'une pull request. La PR appartient à la mission de production : ses attentes (agent, dossiers, compte GitHub,
    branche, commit livré) servent aussi quand on vérifie depuis l'audit. Le résultat est enregistré sur la production
    (sa preuve) et, si l'on vérifie depuis un audit, aussi sur l'audit, avec le contrôle du commit audité. */
-async function verifierPR(m){
+/* Une PR fusionnée n'a pas nécessairement été fusionnée par son auteur.
+   L'attestation humaine est liée à la mission, à la tentative et aux SHA exacts,
+   jamais à une permission accordée à l'agent. */
+const CHAMPS_FUSION=['pr','mission','tentative','agent','commit','shaFusion','parGithub','dateFusion','brancheCible'];
+function memeFusion(a,b){return !!a&&!!b&&CHAMPS_FUSION.every(k=>a[k]===b[k])}
+async function verifierPR(m,confirmation=null){
   const x=/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/.exec(m.pr);
   if(!x){toast('Le lien de la pull request n’est pas reconnu (https://github.com/propriétaire/dépôt/pull/numéro).');return null}
   if(!CFG||CFG.local){toast('Reliez d’abord GitHub dans Réglages.');return null}
@@ -62,7 +67,7 @@ async function verifierPR(m){
   const p=m.type==='production'?m:(pc&&S(pc.pr)===S(m.pr)?pc:null),ref=p||m;
   const a=DB.agents.get(ref.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
   const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
-  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[];
+  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[],fusion=null,fusionHumaine=null;
   try{
     const r=await apiJeu(base);
     if(r.status!==200){statut='incomplet';pb.push(r.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':r.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+r.status)}
@@ -79,19 +84,41 @@ async function verifierPR(m){
       if(a&&a.compteGithub&&auteur.toLowerCase()!==a.compteGithub.toLowerCase())pb.push('auteur @'+auteur+' au lieu de @'+a.compteGithub);
       if(ref.branche&&tete!==ref.branche)pb.push('branche « '+tete+' » au lieu de « '+ref.branche+' »');
       if(j&&j.depot&&(x[1]+'/'+x[2]).toLowerCase()!==j.depot.toLowerCase())pb.push('dépôt '+x[1]+'/'+x[2]+' au lieu de '+j.depot);
-      if(r.j.merged&&a&&!acts.includes('fusion'))pb.push('déjà fusionnée alors que '+a.nom+' n’a pas le droit de fusionner');
+      if(r.j.merged&&a&&!acts.includes('fusion')){
+        const parGithub=S(r.j.merged_by&&r.j.merged_by.login),shaFusion=S(r.j.merge_commit_sha),dateFusion=S(r.j.merged_at);
+        const agentFusion=vivants('agents').find(ag=>S(ag.compteGithub)&&S(ag.compteGithub).toLowerCase()===parGithub.toLowerCase()&&!A(ag.perimetre&&ag.perimetre.actions).includes('fusion'));
+        if(!parGithub||!/^[0-9a-f]{40}$/i.test(shaFusion)||!/^[0-9a-f]{40}$/i.test(commit)||!Number.isFinite(Date.parse(dateFusion))||!baseRef){
+          statut='incomplet';pb.push('GitHub ne fournit pas toutes les preuves de la fusion (compte, date, SHA ou branche cible). Validation refusée.');
+        }else if(agentFusion){
+          pb.push('Fusion attribuée au compte GitHub de '+agentFusion.nom+', qui n’a pas le droit de fusionner. Validation refusée.');
+        }else{
+          fusion={pr:S(m.pr),mission:ref.id,tentative:ref.tentative,agent:ref.agent,commit,shaFusion,parGithub,dateFusion,brancheCible:baseRef};
+        }
+      }
     }
   }catch(e){statut='incomplet';pb.push((MSG[e&&e.code]||MSG.http)+' Validation refusée.')}
   /* commit : la preuve doit porter sur le commit livré par la production. S'il n'était pas encore connu, celui de la PR le fixe. */
   const attendu=p?S(p.preuves.commit):'';let adopte=false;
   if(commit&&p){if(!attendu)adopte=true;else if(!egalCommit(commit,attendu))pb.push('le commit de la pull request ('+court(commit)+') n’est pas le commit livré par la production ('+court(attendu)+') : preuve refusée. Il faut un nouveau rapport du producteur avec ce commit, ou remettre la pull request sur le commit livré.')}
-  if(statut==='ok'&&pb.length)statut='probleme';
   /* vérification depuis un audit : la PR doit être restée sur le commit audité */
   const pbA=[];
   if(m.type==='audit'&&commit){const c=S(m.cible&&m.cible.commit);if(!egalCommit(commit,c))pbA.push('le commit de la pull request a changé pendant l’audit ('+court(c)+' → '+court(commit)+') : audit périmé, validation refusée')}
+  /* Aucun dialogue d'attestation si un autre contrôle est en erreur. La
+     confirmation relance la vérification GitHub, sans changer les permissions. */
+  let demanderFusion=false;
+  if(fusion&&statut==='ok'&&!pb.length&&!pbA.length){
+    const ancienne=ref.preuves.verif&&ref.preuves.verif.fusionHumaine;
+    if(memeFusion(ancienne,fusion)&&S(ancienne.confirmePar)&&N(ancienne.confirmeLe)>0)fusionHumaine=ancienne;
+    else if(memeFusion(confirmation,fusion))fusionHumaine={...fusion,confirmePar:monNom(),confirmeLe:Date.now()};
+    else{
+      pb.push('PR déjà fusionnée : confirmez que la fusion a été réalisée par une personne habilitée.');
+      demanderFusion=!confirmation;
+    }
+  }
+  if(statut==='ok'&&pb.length)statut='probleme';
   const L=lot();L.garder('missions',m);if(p&&p!==m)L.garder('missions',p);if(t)L.garder('taches',t);
-  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs});
-  const texte=(st,probs)=>'Contrôle de la pull request : '+(st==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés, commit '+court(commit)+')':(st==='incomplet'?'INCOMPLET — ':'NON CONFORME — ')+probs.join(' ; '));
+  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs,fusionHumaine});
+  const texte=(st,probs)=>'Contrôle de la pull request : '+(st==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés, commit '+court(commit)+')'+(fusionHumaine?' ; fusion humaine confirmée par '+fusionHumaine.confirmePar+' (@'+fusionHumaine.parGithub+', '+court(fusionHumaine.shaFusion)+')':''):(st==='incomplet'?'INCOMPLET — ':'NON CONFORME — ')+probs.join(' ; '));
   if(p){p.preuves.verif=fiche(p.preuves.verif,pb.slice(),statut);if(adopte){p.preuves.commit=commit;p.preuves.commits=uniq([...p.preuves.commits,commit])}msgMission(p,'a',texte(statut,pb));marquer('missions',p.id)}
   const stM=statut==='ok'&&pbA.length?'probleme':statut;
   if(m!==p){m.preuves.verif=fiche(m.preuves.verif,[...pb,...pbA],stM);msgMission(m,'a',texte(stM,[...pb,...pbA]));marquer('missions',m.id)}
@@ -101,6 +128,16 @@ async function verifierPR(m){
   }
   rendre();majTiroir(true);
   toast(stM==='ok'?'Pull request conforme':stM==='incomplet'?'Vérification incomplète : validation refusée':'Non conforme : voir les preuves',()=>L.annuler());
+  if(demanderFusion){
+    modal('Confirmer la fusion humaine',
+      '<p class="m0">Cette pull request est déjà fusionnée. GitHub indique le compte <b>@'+esc(fusion.parGithub)+'</b>, le '+esc(fusion.dateFusion)+' vers <b>'+esc(fusion.brancheCible)+'</b>.</p>'+
+      '<p class="small"><a href="'+esc(fusion.pr)+'" target="_blank" rel="noopener">Ouvrir la pull request</a><br>Commit livré : <code>'+esc(fusion.commit)+'</code><br>Commit de fusion : <code>'+esc(fusion.shaFusion)+'</code></p>'+
+      '<p class="callout warn small">Confirmez uniquement si une personne habilitée a réalisé cette fusion. Le compte GitHub ne prouve pas à lui seul qui a agi. Les IA ne gagnent aucun droit de fusion.</p>',
+      async()=>{const courante=vivant('missions',m.id);if(!courante)return 'Mission introuvable.';
+        const v=await verifierPR(courante,fusion);
+        if(!v||v.statut!=='ok'||!memeFusion(v.fusionHumaine,fusion))return 'Vérification ou confirmation refusée : consultez les preuves de la mission.';
+      },'Confirmer la fusion humaine');
+  }
   return m.preuves.verif;
 }
 /* séparation des droits : la clé d'écriture ne doit voir que studio-pilotage ; la clé de lecture, les jeux */
