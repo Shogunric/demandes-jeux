@@ -55,6 +55,18 @@ async function fichiersPR(base,attendus){
 /* Une PR fusionnée n'a pas nécessairement été fusionnée par son auteur.
    L'attestation humaine est liée à la mission, à la tentative et aux SHA exacts,
    jamais à une permission accordée à l'agent. */
+/* Qualifier seulement une liste GitHub complète, avec les anciens chemins des renommages.
+   Toute scène, prefab, package, configuration, binaire ou chemin inconnu garde la recette Unity. */
+function classerLivraisonPR(fichiers,complet){
+  if(!complet||!fichiers.length||fichiers.some(f=>!S(f.filename)||f.status==='renamed'&&!S(f.previous_filename)))return '';
+  const noms=fichiers.flatMap(f=>[S(f.filename),S(f.previous_filename)].filter(Boolean));
+  if(noms.some(n=>n.includes('\\')||n.split('/').some(x=>!x||x==='.'||x==='..')))return 'unity';
+  const doc=n=>/^(?:Docs\/.+\.(?:md|txt|rst|adoc)|(?:README|CHANGELOG|CONTRIBUTING|LICENSE)(?:\.(?:md|txt|rst|adoc))?)$/i.test(n);
+  if(noms.every(doc))return 'document';
+  const code=n=>/^Assets\/(?:Scripts|Tests\/EditMode)(?:\/.+\.(?:cs|asmdef|asmref)(?:\.meta)?|(?:\/[^.]+(?:\/[^.]+)*)?\.meta)$/i.test(n);
+  if(noms.every(n=>doc(n)||code(n))&&noms.some(n=>code(n)&&/\.(?:cs|asmdef|asmref)$/i.test(n)))return 'technique';
+  return 'unity';
+}
 const CHAMPS_FUSION=['pr','mission','tentative','agent','commit','shaFusion','parGithub','dateFusion','brancheCible'];
 function memeFusion(a,b){return !!a&&!!b&&CHAMPS_FUSION.every(k=>a[k]===b[k])}
 async function verifierPR(m,confirmation=null){
@@ -67,13 +79,13 @@ async function verifierPR(m,confirmation=null){
   const p=m.type==='production'?m:(pc&&S(pc.pr)===S(m.pr)?pc:null),ref=p||m;
   const a=DB.agents.get(ref.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
   const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
-  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[],fusion=null,fusionHumaine=null;
+  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[],fusion=null,fusionHumaine=null,natureLivraison='';
   try{
     const r=await apiJeu(base);
     if(r.status!==200){statut='incomplet';pb.push(r.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':r.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+r.status)}
     else{
       tete=S(r.j.head&&r.j.head.ref);baseRef=S(r.j.base&&r.j.base.ref);auteur=S(r.j.user&&r.j.user.login);commit=S(r.j.head&&r.j.head.sha);attendus=N(r.j.changed_files,NaN);
-      const f=await fichiersPR(base,attendus);fichiers=f.L;
+      const f=await fichiersPR(base,attendus);fichiers=f.L;natureLivraison=classerLivraisonPR(fichiers,f.complet);
       if(!f.complet){statut='incomplet';pb.push('liste des fichiers non récupérée en entier : '+f.erreur+'. Validation refusée.')}
       if(!commit){statut='incomplet';pb.push('GitHub n’a pas donné le commit de la pull request. Validation refusée.')}
       const noms=fichiers.flatMap(o=>[S(o.filename),S(o.previous_filename)]).filter(Boolean);
@@ -117,7 +129,7 @@ async function verifierPR(m,confirmation=null){
   }
   if(statut==='ok'&&pb.length)statut='probleme';
   const L=lot();L.garder('missions',m);if(p&&p!==m)L.garder('missions',p);if(t)L.garder('taches',t);
-  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs,fusionHumaine});
+  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs,fusionHumaine,natureLivraison:st==='ok'?natureLivraison:''});
   const texte=(st,probs)=>'Contrôle de la pull request : '+(st==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés, commit '+court(commit)+')'+(fusionHumaine?' ; fusion humaine confirmée par '+fusionHumaine.confirmePar+' (@'+fusionHumaine.parGithub+', '+court(fusionHumaine.shaFusion)+')':''):(st==='incomplet'?'INCOMPLET — ':'NON CONFORME — ')+probs.join(' ; '));
   if(p){p.preuves.verif=fiche(p.preuves.verif,pb.slice(),statut);if(adopte){p.preuves.commit=commit;p.preuves.commits=uniq([...p.preuves.commits,commit])}msgMission(p,'a',texte(statut,pb));marquer('missions',p.id)}
   const stM=statut==='ok'&&pbA.length?'probleme':statut;
