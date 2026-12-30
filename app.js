@@ -5,7 +5,7 @@
    Ce fichier est assemblé à partir du dossier src/ (voir fabriquer.sh). */
 'use strict';
 {
-const APPV='1.5.2', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
+const APPV='1.5.3', LS_CFG='dj-cfg', LS_DATA='dj-data', LS_PREF='dj-pref', ITER=600000;
 /* ================= outils ================= */
 const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,7 +139,7 @@ function nMission(o,id){
   cible:c?X(c,{mission:S(c.mission),tentative:N(c.tentative),run:S(c.run),commit:S(c.commit),pr:S(c.pr),branche:S(c.branche)}):null,
   branche:S(o.branche),pr:S(o.pr),resultat:QR.includes(o.resultat)?o.resultat:'',verrou:v,
   executions:A(o.executions).filter(objP).map(x=>X(x,{id:S(x.id||x.run)||uid(),run:S(x.run),agent:S(x.agent),tentative:N(x.tentative),debut:N(x.debut),fin:N(x.fin),statut:S(x.statut),note:S(x.note)})).slice(-50),
-  preuves:X(pr,{commits:A(pr.commits).map(S).filter(Boolean).slice(0,50),commit:S(pr.commit),verif:vf?X(vf,{date:N(vf.date),ok:st==='ok',statut:st,pr:S(vf.pr),commit:S(vf.commit),base:S(vf.base),tete:S(vf.tete),auteur:S(vf.auteur),fichiers:N(vf.fichiers),attendus:N(vf.attendus),horsPerimetre:A(vf.horsPerimetre).map(S).slice(0,50),problemes:A(vf.problemes).map(S).slice(0,20),fusionHumaine:nFusionHumaine(vf.fusionHumaine)}):null}),
+  preuves:X(pr,{commits:A(pr.commits).map(S).filter(Boolean).slice(0,50),commit:S(pr.commit),verif:vf?X(vf,{date:N(vf.date),ok:st==='ok',statut:st,pr:S(vf.pr),commit:S(vf.commit),base:S(vf.base),tete:S(vf.tete),auteur:S(vf.auteur),fichiers:N(vf.fichiers),attendus:N(vf.attendus),horsPerimetre:A(vf.horsPerimetre).map(S).slice(0,50),problemes:A(vf.problemes).map(S).slice(0,20),fusionHumaine:nFusionHumaine(vf.fusionHumaine),natureLivraison:['document','technique','unity'].includes(vf.natureLivraison)?vf.natureLivraison:''}):null}),
   messages:A(o.messages).filter(objP).map(x=>X(x,{id:S(x.id)||uid(),de:S(x.de)||'moi',qui:S(x.qui),type:['instruction','reponse','rapport','question','a'].includes(x.type)?x.type:'reponse',texte:S(x.texte),date:N(x.date),resultat:QR.includes(x.resultat)?x.resultat:'',run:S(x.run)})).slice(-400),cree:N(o.cree,Date.now()),maj:N(o.maj),supprime:N(o.supprime)});
 }
 function nAsset(o,id){const t=objP(o.test)?o.test:{};return X(o,{id,nom:S(o.nom).slice(0,120)||'Asset',categorie:CATS.includes(o.categorie)?o.categorie:CATS[0],version:S(o.version),auteur:S(o.auteur),licence:S(o.licence),source:S(o.source),lien:/^https:\/\//.test(S(o.lien))?S(o.lien):'',media:/^medias\/[A-Za-z0-9_-]{1,64}\.(jpg|png)$/.test(S(o.media))?S(o.media):'',
@@ -911,15 +911,31 @@ function aTraiter(){
 }
 /* ================= 1.5.0 : recette Unity, tests en jeu, cahier des charges, bibliothèque, quotas, images du PC ================= */
 const estTestVous=t=>!!t&&t.competence===COMP_VOUS;
-const MSG_RECETTE='Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.';
-/* points à cocher : la liste des Réglages pour ce qui modifie le jeu (pull request) et pour vos tests en jeu ;
-   une seule case pour le reste (document, image…). Liste vide dans les Réglages = pas de recette. */
+const MSG_RECETTE='Il manque votre recette adaptée au résultat : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.';
+const RECETTE_TECHNIQUE=[
+  'J’ai relu le résultat de conception : il est conforme à la demande',
+  'J’ai consulté les preuves des tests et contrôles techniques adaptés à la livraison',
+  'Aucune fonctionnalité jouable à tester n’est livrée, ou j’ai réalisé les tests en jeu applicables',
+  'Les contrôles disponibles ne montrent pas de régression'
+];
+/* Les anciennes preuves non qualifiées restent sur la recette Unity jusqu’à une nouvelle vérification.
+   Les tâches de code, d’intégration et les vrais tests en jeu restent sur la recette Unity. */
+function natureRecette(t){
+  if(estTestVous(t))return 'unity';
+  const p=prodCourante(t);
+  if(!p||!p.pr)return 'simple';
+  const v=p.preuves&&p.preuves.verif;
+  if(!v||preuveBloquante(p)||v.pr!==p.pr||!v.fichiers||v.fichiers!==v.attendus)return 'unity';
+  if(v.natureLivraison==='document')return 'document';
+  if(v.natureLivraison==='technique'&&['Game design','Écriture','Coordination'].includes(t.competence))return 'technique';
+  return 'unity';
+}
 function pointsRecette(t){
   const L=DB.studio.recette;if(!L.length)return [];
-  if(estTestVous(t))return L.slice();
-  const p=prodCourante(t);
-  return p&&p.pr?L.slice():[RECETTE_SIMPLE];
+  const n=natureRecette(t);
+  return n==='unity'?L.slice():n==='technique'?RECETTE_TECHNIQUE.slice():[RECETTE_SIMPLE];
 }
+const libRecette=t=>({unity:'Recette dans Unity',technique:'Validation technique de conception',document:'Validation documentaire',simple:'Validation du résultat'})[natureRecette(t)];
 /* une recette ne vaut que pour la tentative et le commit qu'elle a vus : un nouveau travail demande une nouvelle recette */
 function recetteValide(t){
   const P=pointsRecette(t);if(!P.length)return true;
@@ -941,8 +957,21 @@ function validerAvecRecette(t){
   if(!P.length||recetteValide(t))return validerTache(t);
   const avant=peutAllerSansRecette(t);if(avant){toast(avant);return false}
   const p=prodCourante(t),vous=estTestVous(t)&&!p;
-  modal(vous?'Votre test dans le jeu':'Recette dans Unity',`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="Ex. : testé sur la scène Village"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
-    const ok=$$('#mbody input[name=rc-p]:checked').map(x=>P[+x.value]);
+  const v=p&&p.preuves&&p.preuves.verif;
+  if(!vous&&p&&p.pr&&v&&v.statut==='ok'&&!v.natureLivraison&&['Game design','Écriture','Coordination'].includes(t.competence)){
+    // Migration des preuves déjà conformes : aucun rapport ni audit à refaire.
+    verifierPR(p).then(r=>{const c=vivant('taches',t.id);if(!r||r.statut!=='ok')return;
+      if(!r.natureLivraison||!c||prodCourante(c)!==p){toast('Livraison non qualifiée : vérifiez la pull request puis réessayez.');return}
+      validerAvecRecette(c);
+    }).catch(()=>toast('La qualification de la pull request a échoué. Vérifiez la preuve dans la mission.'));
+    return true;
+  }
+  const sig=JSON.stringify([p&&p.id,p&&p.tentative,p&&p.preuves.commit,natureRecette(t),P]);
+  modal(vous?'Votre test dans le jeu':libRecette(t),`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="${natureRecette(t)==='unity'?'Ex. : testé sur la scène Village':'Ex. : document relu / tests EditMode vérifiés'}"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
+    const actuel=vivant('taches',t.id),pc=actuel&&prodCourante(actuel);
+    if(!actuel||actuel!==t||sig!==JSON.stringify([pc&&pc.id,pc&&pc.tentative,pc&&pc.preuves.commit,natureRecette(actuel),pointsRecette(actuel)]))return 'Le travail ou la recette a changé pendant la validation : fermez puis rouvrez la tâche.';
+    const blocage=peutAllerSansRecette(actuel);if(blocage)return blocage;
+    const ok=$('#mbody input[name=rc-p]:checked').map(x=>P[+x.value]);
     if(ok.length<P.length)return 'Cochez tous les points : '+pl(P.length-ok.length,'point n’est pas vérifié','points ne sont pas vérifiés')+'. Sinon, renvoyez la tâche en production.';
     const L=lot();L.garder('taches',t);enregistrerRecette(t,ok,val('rc-note'));
     if(!changerEtapeTache(t,'termine',null,true)){const r=peutAller(t,'termine');rendre(true);majTiroir(true);toast('Recette enregistrée, mais la tâche ne peut pas encore être terminée : '+r);return}
@@ -1222,7 +1251,7 @@ function blocPc(){
 function vValidations(){
   const G=validations();
   const bloc=(titre,aide,items,fn)=>items.length?`<div class="panel sec"><div class="ph"><h2>${titre} <span class="mu">${items.length}</span></h2></div>${aide?`<p class="hint" style="margin-top:-.4rem">${aide}</p>`:''}<div class="rows">${items.map(fn).join('')}</div></div>`:'';
-  let h=`<div class="hello"><p class="eyebrow">Ce qui a besoin de vous</p><h1>À décider</h1></div><p class="hint" style="margin:-.6rem 0 1rem">Le circuit est imposé : production, rapport du producteur, audit par un autre agent, contrôle qualité réussi, puis votre recette dans Unity et votre validation.</p>`;
+  let h=`<div class="hello"><p class="eyebrow">Ce qui a besoin de vous</p><h1>À décider</h1></div><p class="hint" style="margin:-.6rem 0 1rem">Le circuit est imposé : production, rapport du producteur, audit par un autre agent, contrôle qualité réussi, puis votre validation adaptée à la livraison (document, contrôle technique ou test en jeu).</p>`;
   h+=bloc('Tâches prêtes à valider','Elles ont passé l’audit indépendant. Validez-les ou renvoyez-les en production.',G.valider,t=>{const a=auditCourant(t),p=prodCourante(t);return `<div class="rowi"><div class="tl" data-open="t:${esc(t.id)}" tabindex="0" style="cursor:pointer"><b>${esc(t.titre)}</b><small>${esc((DB.jeux.get(t.jeu)||{}).nom||'')}${p?' · produite par '+esc(agentNom(p.agent)):''}${a?' · auditée par '+esc(agentNom(a.agent)):''}${p&&p.pr?' · PR liée':''}</small></div><div class="btns" style="flex-wrap:nowrap"><button class="btn sm" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer</button></div></div>`});
   h+=bloc('Audits à confier','Le producteur a rendu un rapport PASS : un autre agent doit vérifier.',G.audit,t=>`<div class="rowi"><div class="tl" data-open="t:${esc(t.id)}" tabindex="0" style="cursor:pointer"><b>${esc(t.titre)}</b><small>${t.attente==='audit'?'Aucun auditeur disponible : rendez un agent disponible ou élargissez un périmètre':'Pas encore d’auditeur'}</small></div><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Confier l’audit</button></div>`);
   h+=bloc('Rapports en échec et blocages','',G.rapports,m=>`<div class="rowi" data-open="m:${esc(m.id)}" tabindex="0">${av(agentNom(m.agent)||'?')}<div class="tl"><b>${esc(m.titre)}</b><small>${esc(agentNom(m.agent))} · ${esc(nomDe(MS,m.statut))}</small></div>${chipQ(m.resultat||'BLOCKED')}</div>`);
@@ -1416,7 +1445,7 @@ function parcours(t){
     ['Rapport du producteur',p&&p.resultat?esc(QRN[p.resultat])+cm(p.preuves.commit)+(p.pr?' · PR liée':''):'En attente du rapport',pp],
     ['Audit indépendant',a?esc(agentNom(a.agent))+' · '+esc(a.resultat?QRN[a.resultat]:nomDe(MS,a.statut)):'Par un autre agent que le producteur',aok],
     ['Contrôle qualité',q.resultat?esc(QRN[q.resultat])+(q.par?' · '+esc(agentNom(q.par)||q.par):'')+cm(q.commit):'Réussi quand l’audit est réussi',aok],
-    [pointsRecette(t).length?'Votre recette et validation':'Votre validation',fini?'Validée'+(r&&r.date?' par '+esc(r.par)+' · '+fAt(r.date):''):pointsRecette(t).length?'Vous testez dans Unity, puis vous validez':'Vous validez',fini]];
+    [pointsRecette(t).length?'Votre recette et validation':'Votre validation',fini?'Validée'+(r&&r.date?' par '+esc(r.par)+' · '+fAt(r.date):''):pointsRecette(t).length?libRecette(t)+' puis vous validez':'Vous validez',fini]];
   let cur=E.findIndex(x=>!x[2]);if(cur<0)cur=E.length;
   return `<ol class="parc">${E.map((x,i)=>`<li class="${i<cur?'fait':i===cur?'ici':''}"><span class="pt">${i<cur?'✓':''}</span><div><b>${x[0]}</b><small>${x[1]}</small></div></li>`).join('')}</ol>`;
 }
@@ -1431,7 +1460,7 @@ function ficheTache(t){
   h+=`<div class="next box${aVous?' avous':''}"><p class="nh">${t.etape==='termine'?'Terminée':aVous?'À vous de jouer':'Prochaine étape'}</p>`;
   if(t.etape==='termine')h+=`<p class="m0">Tâche terminée et validée${t.recette&&t.recette.date?' (recette du '+fAt(t.recette.date)+')':''}.</p><div class="btns"><button class="btn sm ghost" type="button" data-act="t-biblio">Ajouter à la bibliothèque</button></div>`;
   else if(vous)h+=dep.length?`<p class="m0 small">${ICO2.dep} Ce test attend : ${dep.map(x=>`<button class="lnk" type="button" data-open="t:${esc(x.id)}">${esc(x.titre)}</button>`).join(', ')}. Quand elles seront terminées, vous testerez le jeu dans Unity.</p>`:`<p class="m0 small">Ce test vous est réservé : aucun agent ne le reçoit. Ouvrez le projet dans Unity, lancez le jeu et vérifiez ce que décrit la tâche.</p><div class="btns"><button class="btn sm acc" type="button" data-act="val-ok" data-id="${esc(t.id)}">J’ai testé : terminer</button></div>`;
-  else if(t.etape==='validation'&&auditValide(t))h+=`<p class="m0 small">L’audit de ${esc(agentNom(t.qualite.par))} est réussi pour la tentative ${t.qualite.tentative}${t.qualite.commit?' (commit <code>'+esc(t.qualite.commit.slice(0,10))+'</code>)':''}. ${nr?(recetteValide(t)?'Votre recette est faite.':'Testez le résultat dans Unity : la validation vous demandera de cocher '+pl(nr,'point','points')+'.'):'À vous de décider.'}</p>${preuveBloquante(p)?`<p class="callout warn small m0">${esc(preuveBloquante(p))}</p>`:''}<div class="btns"><button class="btn sm acc" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider la tâche</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer en production</button></div>`;
+  else if(t.etape==='validation'&&auditValide(t))h+=`<p class="m0 small">L’audit de ${esc(agentNom(t.qualite.par))} est réussi pour la tentative ${t.qualite.tentative}${t.qualite.commit?' (commit <code>'+esc(t.qualite.commit.slice(0,10))+'</code>)':''}. ${nr?(recetteValide(t)?'Votre recette est faite.':libRecette(t)+' : la validation vous demandera de cocher '+pl(nr,'point','points')+'.'):'À vous de décider.'}</p>${preuveBloquante(p)?`<p class="callout warn small m0">${esc(preuveBloquante(p))}</p>`:''}<div class="btns"><button class="btn sm acc" type="button" data-act="val-ok" data-id="${esc(t.id)}">Valider la tâche</button><button class="btn sm ghost" type="button" data-act="val-non" data-id="${esc(t.id)}">Renvoyer en production</button></div>`;
   else if(t.etape==='audit'||(p&&p.resultat==='PASS'&&p.statut==='rapport')){
     if(a&&ACTIVES.includes(a.statut))h+=`<div class="rowi" data-open="m:${esc(a.id)}" tabindex="0" style="padding:0;border:0">${av(agentNom(a.agent)||'?')}<div class="tl"><b>Audit par ${esc(agentNom(a.agent))}</b><small>${esc(nomDe(MS,a.statut))}</small></div><span class="btn sm ghost">Ouvrir</span></div>`;
     else h+=`<p class="m0 small">Le producteur a rendu un rapport réussi. Un autre agent doit auditer.</p>${ag.length?`<div class="frow"><label for="t-agent">Auditeur</label><select id="t-agent">${ag.map(x=>`<option value="${esc(x.id)}"${!autorise(x,t.jeu)||p&&p.agent===x.id?' disabled':''}${x.id===DB.studio.gameDirector?' selected':''}>${esc(x.nom)}${p&&p.agent===x.id?' (producteur)':!autorise(x,t.jeu)?' (hors périmètre)':!dispo(x)?' (indisponible)':''}</option>`).join('')}</select></div>`:''}<div class="btns"><button class="btn sm" type="button" data-act="t-confier-audit">Confier l’audit</button><button class="btn sm ghost" type="button" data-act="val-audit" data-id="${esc(t.id)}">Audit automatique</button></div>`;
@@ -1716,6 +1745,18 @@ async function fichiersPR(base,attendus){
 /* Une PR fusionnée n'a pas nécessairement été fusionnée par son auteur.
    L'attestation humaine est liée à la mission, à la tentative et aux SHA exacts,
    jamais à une permission accordée à l'agent. */
+/* Qualifier seulement une liste GitHub complète, avec les anciens chemins des renommages.
+   Toute scène, prefab, package, configuration, binaire ou chemin inconnu garde la recette Unity. */
+function classerLivraisonPR(fichiers,complet){
+  if(!complet||!fichiers.length||fichiers.some(f=>!S(f.filename)||f.status==='renamed'&&!S(f.previous_filename)))return '';
+  const noms=fichiers.flatMap(f=>[S(f.filename),S(f.previous_filename)].filter(Boolean));
+  if(noms.some(n=>n.includes('\\')||n.split('/').some(x=>!x||x==='.'||x==='..')))return 'unity';
+  const doc=n=>/^(?:Docs\/.+\.(?:md|txt|rst|adoc)|(?:README|CHANGELOG|CONTRIBUTING|LICENSE)(?:\.(?:md|txt|rst|adoc))?)$/i.test(n);
+  if(noms.every(doc))return 'document';
+  const code=n=>/^Assets\/(?:Scripts|Tests\/EditMode)(?:\/.+\.(?:cs|asmdef|asmref)(?:\.meta)?|(?:\/[^.]+(?:\/[^.]+)*)?\.meta)$/i.test(n);
+  if(noms.every(n=>doc(n)||code(n))&&noms.some(n=>code(n)&&/\.(?:cs|asmdef|asmref)$/i.test(n)))return 'technique';
+  return 'unity';
+}
 const CHAMPS_FUSION=['pr','mission','tentative','agent','commit','shaFusion','parGithub','dateFusion','brancheCible'];
 function memeFusion(a,b){return !!a&&!!b&&CHAMPS_FUSION.every(k=>a[k]===b[k])}
 async function verifierPR(m,confirmation=null){
@@ -1728,13 +1769,13 @@ async function verifierPR(m,confirmation=null){
   const p=m.type==='production'?m:(pc&&S(pc.pr)===S(m.pr)?pc:null),ref=p||m;
   const a=DB.agents.get(ref.agent),j=DB.jeux.get(m.jeu),dos=a?a.perimetre.dossiers:[],acts=a?a.perimetre.actions:[];
   const base='/repos/'+encodeURIComponent(x[1])+'/'+encodeURIComponent(x[2])+'/pulls/'+x[3];
-  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[],fusion=null,fusionHumaine=null;
+  const pb=[];let statut='ok',tete='',baseRef='',auteur='',commit='',fichiers=[],attendus=0,hors=[],fusion=null,fusionHumaine=null,natureLivraison='';
   try{
     const r=await apiJeu(base);
     if(r.status!==200){statut='incomplet';pb.push(r.status===404?'pull request introuvable : la clé de lecture a-t-elle accès à '+x[1]+'/'+x[2]+' ?':r.status===401?'clé de lecture refusée ou expirée':'GitHub a répondu '+r.status)}
     else{
       tete=S(r.j.head&&r.j.head.ref);baseRef=S(r.j.base&&r.j.base.ref);auteur=S(r.j.user&&r.j.user.login);commit=S(r.j.head&&r.j.head.sha);attendus=N(r.j.changed_files,NaN);
-      const f=await fichiersPR(base,attendus);fichiers=f.L;
+      const f=await fichiersPR(base,attendus);fichiers=f.L;natureLivraison=classerLivraisonPR(fichiers,f.complet);
       if(!f.complet){statut='incomplet';pb.push('liste des fichiers non récupérée en entier : '+f.erreur+'. Validation refusée.')}
       if(!commit){statut='incomplet';pb.push('GitHub n’a pas donné le commit de la pull request. Validation refusée.')}
       const noms=fichiers.flatMap(o=>[S(o.filename),S(o.previous_filename)]).filter(Boolean);
@@ -1778,7 +1819,7 @@ async function verifierPR(m,confirmation=null){
   }
   if(statut==='ok'&&pb.length)statut='probleme';
   const L=lot();L.garder('missions',m);if(p&&p!==m)L.garder('missions',p);if(t)L.garder('taches',t);
-  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs,fusionHumaine});
+  const fiche=(ancien,probs,st)=>X(ancien,{date:Date.now(),ok:st==='ok',statut:st,pr:S(m.pr),commit,base:baseRef,tete,auteur,fichiers:fichiers.length,attendus:Number.isFinite(attendus)?attendus:0,horsPerimetre:hors.slice(0,50),problemes:probs,fusionHumaine,natureLivraison:st==='ok'?natureLivraison:''});
   const texte=(st,probs)=>'Contrôle de la pull request : '+(st==='ok'?'conforme ('+fichiers.length+' fichiers vérifiés, commit '+court(commit)+')'+(fusionHumaine?' ; fusion humaine confirmée par '+fusionHumaine.confirmePar+' (@'+fusionHumaine.parGithub+', '+court(fusionHumaine.shaFusion)+')':''):(st==='incomplet'?'INCOMPLET — ':'NON CONFORME — ')+probs.join(' ; '));
   if(p){p.preuves.verif=fiche(p.preuves.verif,pb.slice(),statut);if(adopte){p.preuves.commit=commit;p.preuves.commits=uniq([...p.preuves.commits,commit])}msgMission(p,'a',texte(statut,pb));marquer('missions',p.id)}
   const stM=statut==='ok'&&pbA.length?'probleme':statut;

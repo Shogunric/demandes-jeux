@@ -1,14 +1,30 @@
 /* ================= 1.5.0 : recette Unity, tests en jeu, cahier des charges, bibliothèque, quotas, images du PC ================= */
 const estTestVous=t=>!!t&&t.competence===COMP_VOUS;
-const MSG_RECETTE='Il manque votre recette dans Unity : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.';
-/* points à cocher : la liste des Réglages pour ce qui modifie le jeu (pull request) et pour vos tests en jeu ;
-   une seule case pour le reste (document, image…). Liste vide dans les Réglages = pas de recette. */
+const MSG_RECETTE='Il manque votre recette adaptée au résultat : ouvrez la tâche et touchez « Valider la tâche » pour cocher ce que vous avez vérifié.';
+const RECETTE_TECHNIQUE=[
+  'J’ai relu le résultat de conception : il est conforme à la demande',
+  'J’ai consulté les preuves des tests et contrôles techniques adaptés à la livraison',
+  'Aucune fonctionnalité jouable à tester n’est livrée, ou j’ai réalisé les tests en jeu applicables',
+  'Les contrôles disponibles ne montrent pas de régression'
+];
+/* Les anciennes preuves non qualifiées restent sur la recette Unity jusqu’à une nouvelle vérification.
+   Les tâches de code, d’intégration et les vrais tests en jeu restent sur la recette Unity. */
+function natureRecette(t){
+  if(estTestVous(t))return 'unity';
+  const p=prodCourante(t);
+  if(!p||!p.pr)return 'simple';
+  const v=p.preuves&&p.preuves.verif;
+  if(!v||preuveBloquante(p)||v.pr!==p.pr||!v.fichiers||v.fichiers!==v.attendus)return 'unity';
+  if(v.natureLivraison==='document')return 'document';
+  if(v.natureLivraison==='technique'&&['Game design','Écriture','Coordination'].includes(t.competence))return 'technique';
+  return 'unity';
+}
 function pointsRecette(t){
   const L=DB.studio.recette;if(!L.length)return [];
-  if(estTestVous(t))return L.slice();
-  const p=prodCourante(t);
-  return p&&p.pr?L.slice():[RECETTE_SIMPLE];
+  const n=natureRecette(t);
+  return n==='unity'?L.slice():n==='technique'?RECETTE_TECHNIQUE.slice():[RECETTE_SIMPLE];
 }
+const libRecette=t=>({unity:'Recette dans Unity',technique:'Validation technique de conception',document:'Validation documentaire',simple:'Validation du résultat'})[natureRecette(t)];
 /* une recette ne vaut que pour la tentative et le commit qu'elle a vus : un nouveau travail demande une nouvelle recette */
 function recetteValide(t){
   const P=pointsRecette(t);if(!P.length)return true;
@@ -30,8 +46,21 @@ function validerAvecRecette(t){
   if(!P.length||recetteValide(t))return validerTache(t);
   const avant=peutAllerSansRecette(t);if(avant){toast(avant);return false}
   const p=prodCourante(t),vous=estTestVous(t)&&!p;
-  modal(vous?'Votre test dans le jeu':'Recette dans Unity',`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="Ex. : testé sur la scène Village"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
-    const ok=$$('#mbody input[name=rc-p]:checked').map(x=>P[+x.value]);
+  const v=p&&p.preuves&&p.preuves.verif;
+  if(!vous&&p&&p.pr&&v&&v.statut==='ok'&&!v.natureLivraison&&['Game design','Écriture','Coordination'].includes(t.competence)){
+    // Migration des preuves déjà conformes : aucun rapport ni audit à refaire.
+    verifierPR(p).then(r=>{const c=vivant('taches',t.id);if(!r||r.statut!=='ok')return;
+      if(!r.natureLivraison||!c||prodCourante(c)!==p){toast('Livraison non qualifiée : vérifiez la pull request puis réessayez.');return}
+      validerAvecRecette(c);
+    }).catch(()=>toast('La qualification de la pull request a échoué. Vérifiez la preuve dans la mission.'));
+    return true;
+  }
+  const sig=JSON.stringify([p&&p.id,p&&p.tentative,p&&p.preuves.commit,natureRecette(t),P]);
+  modal(vous?'Votre test dans le jeu':libRecette(t),`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="${natureRecette(t)==='unity'?'Ex. : testé sur la scène Village':'Ex. : document relu / tests EditMode vérifiés'}"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
+    const actuel=vivant('taches',t.id),pc=actuel&&prodCourante(actuel);
+    if(!actuel||actuel!==t||sig!==JSON.stringify([pc&&pc.id,pc&&pc.tentative,pc&&pc.preuves.commit,natureRecette(actuel),pointsRecette(actuel)]))return 'Le travail ou la recette a changé pendant la validation : fermez puis rouvrez la tâche.';
+    const blocage=peutAllerSansRecette(actuel);if(blocage)return blocage;
+    const ok=$('#mbody input[name=rc-p]:checked').map(x=>P[+x.value]);
     if(ok.length<P.length)return 'Cochez tous les points : '+pl(P.length-ok.length,'point n’est pas vérifié','points ne sont pas vérifiés')+'. Sinon, renvoyez la tâche en production.';
     const L=lot();L.garder('taches',t);enregistrerRecette(t,ok,val('rc-note'));
     if(!changerEtapeTache(t,'termine',null,true)){const r=peutAller(t,'termine');rendre(true);majTiroir(true);toast('Recette enregistrée, mais la tâche ne peut pas encore être terminée : '+r);return}
