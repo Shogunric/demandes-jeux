@@ -28,6 +28,12 @@ eq('Donnée manquante',classer([{}],true),'');
 eq('Renommage depuis une scène',classer([{filename:'Docs/A.md',previous_filename:'Assets/Scenes/A.unity',status:'renamed'}],true),'unity');
 eq('Renommage incomplet',classer([{filename:'Docs/A.md',status:'renamed'}],true),'');
 for(const f of ['Assets/Scenes/A.unity','Assets/Prefabs/A.prefab','Packages/manifest.json','ProjectSettings/ProjectSettings.asset','Assets/Scripts/Gfx.png','Assets/Scripts/../Docs/A.md','Docs/../Assets/A.md','Assets/Tests/PlayMode/T.cs','Assets/Models/mesh.fbx'])eq('Unity conservé : '+f,classer([...docs,{filename:f}],true),'unity');
+const edit={filename:'Assets/Tests/EditMode/ReglesTests.cs'};
+eq('Tests seuls avec documentation',classer([...docs,edit],true),'editmode');
+eq('Tests avec runtime',classer([...style,edit],true),'technique');
+v.natureLivraison='editmode';
+eq('Aucune case Play pour les tests seuls',points(t),['J’ai vérifié les résultats des tests EditMode pour cette révision.']);
+v.natureLivraison='document';
 eq('Document vérifié',points(t),['Relu']);
 v.natureLivraison='technique';eq('Technique de conception',nature(t),'technique');eq('Technique : quatre contrôles',points(t).length,4);
 eq('Technique : attestation de recette applicable requise',points(t).some(x=>x.includes('fonctionnalité jouable')),true);
@@ -65,7 +71,7 @@ async function testMigration(){
     changerEtapeTache:(c,e)=>{if(c!==t||e!=='termine')throw Error('Transition incorrecte');terminees++;return true},
     DB:db,S:v=>v==null?'':String(v),egalCommit:(a,b)=>a===b,court:x=>x.slice(0,7),
     COMP_VOUS:'Test en jeu (vous)',RECETTE_SIMPLE:'Relu',prodCourante:()=>p,vivant:()=>t,
-    auditValide:()=>true,clotureBloquee:()=>'',esc:x=>x,modal:(titre,html,cb)=>{dialogue={titre,cb}},
+    auditValide:()=>true,clotureBloquee:()=>'',esc:x=>x,modal:(titre,html,cb)=>{dialogue={titre,cb,html}},
     verifierPR:async()=>{appels++;p.preuves.verif.natureLivraison='document';return p.preuves.verif},
     toast:()=>{},validerTache:()=>{validation++;return true}
   };
@@ -80,6 +86,12 @@ async function testMigration(){
   p.preuves.verif.natureLivraison='unity';
   t.competence='Code';
   valider(t);
+  if(dialogue.html.includes('name="rc-p"')||t.recette||terminees)throw Error('Recette affichée avant disponibilité');
+  p.tentative++;
+  if(!dialogue.cb().includes('changé'))throw Error('Changement de version ignoré');
+  p.tentative--;
+  valider(t);
+  if(dialogue.cb()!==false||!dialogue.html.includes('name="rc-p"'))throw Error('Recette Unity inaccessible');
   for(coches of [[],[0,2,3]]){
     if(!dialogue.cb().includes('Cochez')||t.recette||terminees)throw Error('Recette incomplète acceptée');
   }

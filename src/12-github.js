@@ -64,6 +64,8 @@ function classerLivraisonPR(fichiers,complet){
   const doc=n=>/^(?:Docs\/.+\.(?:md|txt|rst|adoc)|(?:README|CHANGELOG|CONTRIBUTING|LICENSE)(?:\.(?:md|txt|rst|adoc))?)$/i.test(n);
   if(noms.every(doc))return 'document';
   const code=n=>/^Assets\/(?:Scripts|Tests\/EditMode)(?:\/.+\.(?:cs|asmdef|asmref)(?:\.meta)?|(?:\/[^.]+(?:\/[^.]+)*)?\.meta)$/i.test(n);
+  if(noms.every(n=>doc(n)||(code(n)&&n.startsWith('Assets/Tests/EditMode/')))&&
+     noms.some(n=>n.startsWith('Assets/Tests/EditMode/')&&n.endsWith('.cs')))return 'editmode';
   if(noms.every(n=>doc(n)||code(n))&&noms.some(n=>code(n)&&/\.(?:cs|asmdef|asmref)$/i.test(n)))return 'technique';
   return 'unity';
 }

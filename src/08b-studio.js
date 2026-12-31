@@ -8,13 +8,14 @@ const RECETTE_TECHNIQUE=[
   'Les contrôles disponibles ne montrent pas de régression'
 ];
 /* Les anciennes preuves non qualifiées restent sur la recette Unity jusqu’à une nouvelle vérification.
-   Les tâches de code, d’intégration et les vrais tests en jeu restent sur la recette Unity. */
+   Les modifications limitées aux tests EditMode ont leur propre contrôle. */
 function natureRecette(t){
   if(estTestVous(t))return 'unity';
   const p=prodCourante(t);
   if(!p||!p.pr)return 'simple';
   const v=p.preuves&&p.preuves.verif;
   if(!v||preuveBloquante(p)||v.pr!==p.pr||!v.fichiers||v.fichiers!==v.attendus)return 'unity';
+  if(v.natureLivraison==='editmode')return 'editmode';
   if(v.natureLivraison==='document')return 'document';
   if(v.natureLivraison==='technique'&&['Game design','Écriture','Coordination'].includes(t.competence))return 'technique';
   return 'unity';
@@ -22,9 +23,10 @@ function natureRecette(t){
 function pointsRecette(t){
   const L=DB.studio.recette;if(!L.length)return [];
   const n=natureRecette(t);
+  if(n==='editmode')return ['J’ai vérifié les résultats des tests EditMode pour cette révision.'];
   return n==='unity'?L.slice():n==='technique'?RECETTE_TECHNIQUE.slice():[RECETTE_SIMPLE];
 }
-const libRecette=t=>({unity:'Recette dans Unity',technique:'Validation technique de conception',document:'Validation documentaire',simple:'Validation du résultat'})[natureRecette(t)];
+const libRecette=t=>({editmode:'Résultats des tests EditMode',unity:'Recette dans Unity',technique:'Validation technique de conception',document:'Validation documentaire',simple:'Validation du résultat'})[natureRecette(t)];
 /* une recette ne vaut que pour la tentative et le commit qu'elle a vus : un nouveau travail demande une nouvelle recette */
 function recetteValide(t){
   const P=pointsRecette(t);if(!P.length)return true;
@@ -56,7 +58,7 @@ function validerAvecRecette(t){
     return true;
   }
   const sig=JSON.stringify([p&&p.id,p&&p.tentative,p&&p.preuves.commit,natureRecette(t),P]);
-  modal(vous?'Votre test dans le jeu':libRecette(t),`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="${natureRecette(t)==='unity'?'Ex. : testé sur la scène Village':'Ex. : document relu / tests EditMode vérifiés'}"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
+  const afficherPoints=()=>modal(vous?'Votre test dans le jeu':libRecette(t),`<p class="m0">${vous?'Lancez le jeu dans Unity, testez ce que décrit la tâche, puis cochez ce que vous avez vérifié.':'Avant de valider « '+esc(t.titre)+' », ouvrez le résultat'+(p&&p.pr?' (pull request <span class="mono">'+esc(p.pr.replace(/^https:\/\/github\.com\//,''))+'</span>'+(p.preuves.commit?', commit <span class="mono">'+esc(p.preuves.commit.slice(0,10))+'</span>':'')+')':'')+' et cochez ce que vous avez vérifié vous-même.'}</p><div class="checks" style="display:grid;gap:.35rem">${P.map((x,i)=>`<label class="chk"><input type="checkbox" name="rc-p" value="${i}">${esc(x)}</label>`).join('')}</div><div class="frow"><label for="rc-note">Remarque (optionnel)</label><input id="rc-note" maxlength="300" autocomplete="off" placeholder="${natureRecette(t)==='unity'?'Ex. : testé sur la scène Village':'Ex. : document relu / tests EditMode vérifiés'}"></div><p class="hint m0">Tout doit être coché pour valider. Si quelque chose ne va pas : Annuler, puis « Renvoyer en production » avec votre remarque.</p>`,()=>{
     const actuel=vivant('taches',t.id),pc=actuel&&prodCourante(actuel);
     if(!actuel||actuel!==t||sig!==JSON.stringify([pc&&pc.id,pc&&pc.tentative,pc&&pc.preuves.commit,natureRecette(actuel),pointsRecette(actuel)]))return 'Le travail ou la recette a changé pendant la validation : fermez puis rouvrez la tâche.';
     const blocage=peutAllerSansRecette(actuel);if(blocage)return blocage;
@@ -66,6 +68,16 @@ function validerAvecRecette(t){
     if(!changerEtapeTache(t,'termine',null,true)){const r=peutAller(t,'termine');rendre(true);majTiroir(true);toast('Recette enregistrée, mais la tâche ne peut pas encore être terminée : '+r);return}
     rendre();majTiroir(true);toast(vous?'Test enregistré : tâche terminée':'Recette faite : tâche validée et terminée',()=>L.annuler());
   },vous?'J’ai testé : terminer':'Recette faite : valider');
+  if(natureRecette(t)!=='unity'){afficherPoints();return true}
+  const revision=p&&p.preuves.commit?' (commit '+esc(p.preuves.commit.slice(0,10))+')':'';
+  modal('Test en jeu',`<p>Avez-vous pu tester « ${esc(t.titre)} » dans Unity${revision} ?</p>
+    ${p&&p.pr?'<p class="mono">'+esc(p.pr)+'</p>':''}
+    <p>Si Unity ou la version à tester est inaccessible, choisissez « Annuler ». La tâche restera en attente et vous pourrez reprendre plus tard.</p>`,()=>{
+    const c=vivant('taches',t.id),pc=c&&prodCourante(c);
+    if(!c||c!==t||sig!==JSON.stringify([pc&&pc.id,pc&&pc.tentative,pc&&pc.preuves.commit,natureRecette(c),pointsRecette(c)]))return 'La livraison a changé. Rouvrez la tâche.';
+    afficherPoints();
+    return false;
+  },'J’ai pu tester dans Unity');
   return true;
 }
 /* les règles de fin de circuit, sans la recette : pour ne pas faire cocher une recette qui ne servirait à rien */
